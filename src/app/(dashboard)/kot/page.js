@@ -420,6 +420,29 @@ const KitchenOrderTicket = ({ kdsMode = null } = {}) => {
     };
   }, [rtdbRestaurantId, firebaseAuthReady]);
 
+  // ─── Safety refresh ─── a live event can be missed (screen asleep, Wi-Fi blip, Firebase reconnecting),
+  // and then a new ticket only showed after a manual refresh (TSMC 30 Nov). Re-check every 20 s while the
+  // screen is visible, and at once when it wakes up / comes back online. Same quiet reload as a live event.
+  useEffect(() => {
+    if (!rtdbRestaurantId) return;
+    let last = Date.now();
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 5000) return;
+      last = Date.now();
+      loadKotDataRef.current(false, false);
+    };
+    const timer = setInterval(refresh, 20000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [rtdbRestaurantId]);
+
   // ─── Restaurant Change ───
   useEffect(() => {
     const handleRestaurantChange = (event) => {
