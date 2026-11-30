@@ -37,10 +37,15 @@ function groupBreakdown(dailyBreakdown, view) {
     const d = new Date(day.date);
     let key;
     const ymdParts = String(day.date || '').slice(0, 10).split('-').map(Number);
-    if (view === 'weekly' && weekStartsOnMonday() && ymdParts.length === 3 && ymdParts.every(Number.isFinite)) {
-      // Monday-start weeks (posSettings.weekStartsOn), labelled by their dates: "6 Oct – 12 Oct 2026".
+    const ymdOk = ymdParts.length === 3 && ymdParts.every(Number.isFinite);
+    if (view === 'weekly' && ymdOk) {
+      // Weeks labelled by their dates: "23 Nov – 29 Nov 2026". Sunday-first, or Monday with
+      // posSettings.weekStartsOn. Worked out on the calendar date itself (UTC) — the old "W48"
+      // number used the device clock, so in India (UTC+5:30) every week began on Saturday
+      // (Sunday Cafe, 29 Nov).
       const t = Date.UTC(ymdParts[0], ymdParts[1] - 1, ymdParts[2]);
-      const start = new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86400000);
+      const dow = new Date(t).getUTCDay();
+      const start = new Date(t - (weekStartsOnMonday() ? (dow + 6) % 7 : dow) * 86400000);
       const end = new Date(start.getTime() + 6 * 86400000);
       const f = (x, o) => x.toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', ...o });
       key = `${f(start)} – ${f(end, { year: 'numeric' })}`;
@@ -48,6 +53,9 @@ function groupBreakdown(dailyBreakdown, view) {
       const startOfYear = new Date(d.getFullYear(), 0, 1);
       const weekNum = Math.ceil(((d - startOfYear) / 86400000 + startOfYear.getDay() + 1) / 7);
       key = `W${String(weekNum).padStart(2, '0')} ${d.getFullYear()}`;
+    } else if (ymdOk) {
+      // Month of the calendar date (UTC), so a restaurant behind UTC doesn't push the 1st into last month.
+      key = new Date(Date.UTC(ymdParts[0], ymdParts[1] - 1, 1)).toLocaleString('en-IN', { timeZone: 'UTC', month: 'short', year: 'numeric' });
     } else {
       key = d.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
     }
