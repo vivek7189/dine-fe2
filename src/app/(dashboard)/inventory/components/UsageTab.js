@@ -24,6 +24,25 @@ const getSourceBadge = (source) => {
   return map[source] || map[String(source || '').toLowerCase()] || { bg: '#f3f4f6', color: '#6b7280', label: source || 'Unknown' };
 };
 
+// When the stock moved: `date` (an ISO string; a past day for back-dated manual entries) first. `createdAt`
+// comes as a raw timestamp object ({ _seconds }) from the API — new Date() on it gave "Invalid Date".
+const txWhen = (tx) => {
+  for (const v of [tx.date, tx.createdAt]) {
+    if (!v) continue;
+    const secs = v._seconds ?? v.seconds;
+    const d = secs !== undefined ? new Date(secs * 1000) : new Date(v);
+    if (!isNaN(d.getTime())) return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  return '--';
+};
+// Hand entries carry an internal save id as their reference — show what they are instead.
+const txRef = (tx) => {
+  const r = String(tx.referenceId || '');
+  if (r.startsWith('man:')) return 'Manual stock';
+  if (r.startsWith('rcv:')) return 'Received';
+  return tx.referenceId || tx.orderRef || '';
+};
+
 export default function UsageTab({
   usageTransactions, usageSummary, usagePeriod, setUsagePeriod,
   usageStartDate, setUsageStartDate, usageEndDate, setUsageEndDate,
@@ -259,11 +278,7 @@ export default function UsageTab({
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontSize: '11px', color: '#9ca3af' }}>
-                            {tx.createdAt || tx.date
-                              ? new Date(tx.createdAt || tx.date).toLocaleString(undefined, {
-                                  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-                                })
-                              : '--'}
+                            {txWhen(tx)}
                           </span>
                           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                             <span style={{
@@ -274,7 +289,7 @@ export default function UsageTab({
                             </span>
                             {(tx.orderRef || tx.reference) && (
                               <span style={{ fontSize: '10px', color: '#6b7280' }}>
-                                {tx.referenceId || tx.orderRef}
+                                {txRef(tx)}
                               </span>
                             )}
                           </div>
@@ -314,11 +329,7 @@ export default function UsageTab({
                             onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                           >
                             <td style={{ padding: '10px 12px', color: '#6b7280', whiteSpace: 'nowrap' }}>
-                              {tx.createdAt || tx.date
-                                ? new Date(tx.createdAt || tx.date).toLocaleString(undefined, {
-                                    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-                                  })
-                                : '--'}
+                              {txWhen(tx)}
                             </td>
                             <td style={{ padding: '10px 12px', fontWeight: '600', color: '#1f2937' }}>
                               {tx.inventoryItemName || tx.itemName || 'Unknown'}
@@ -342,7 +353,7 @@ export default function UsageTab({
                               </span>
                             </td>
                             <td style={{ padding: '10px 12px', color: '#6b7280', fontSize: '12px' }}>
-                              {tx.referenceId || tx.orderRef || '--'}
+                              {txRef(tx) || '--'}
                             </td>
                           </tr>
                         );
