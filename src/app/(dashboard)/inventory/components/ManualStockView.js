@@ -5,6 +5,7 @@
 // entries and per-item totals, download the month as Excel. Backend: /api/inventory/:id/manual-entries.
 // Nothing automatic changes — recipe / sold-as-is deduction keeps running as before. Dec 2026.
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { FaArrowLeft, FaPlus, FaMinus, FaDownload, FaChevronLeft, FaChevronRight, FaSearch, FaTimes, FaExclamationTriangle } from 'react-icons/fa';
 import apiClient from '../../../../lib/api';
 import { UNIT_CONVERSIONS } from '../utils/unitConversion';
@@ -108,8 +109,9 @@ export default function ManualStockView({ restaurantId, restaurantName, inventor
   const th = { textAlign: 'left', padding: '10px 12px', fontSize: 12, fontWeight: 700, color: '#6b7280', background: '#f9fafb', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' };
   const td = { padding: '10px 12px', fontSize: 13.5, color: '#111827', borderBottom: '1px solid #f3f4f6', verticalAlign: 'top' };
 
-  return (
-    <div data-testid="manual-stock-view" style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#f8fafc', overflowY: 'auto' }}>
+  // On document.body, above the app's floating ☰ menu (z 10001) and help button — this page has its own back button.
+  return createPortal(
+    <div data-testid="manual-stock-view" style={{ position: 'fixed', inset: 0, zIndex: 10005, background: '#f8fafc', overflowY: 'auto' }}>
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: isMobile ? '12px 12px 80px' : '20px 24px 60px' }}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
@@ -252,7 +254,7 @@ export default function ManualStockView({ restaurantId, restaurantName, inventor
         />
       )}
     </div>
-  );
+  , document.body);
 }
 
 // Add / use many items in one go: date, one line per item (quantity + unit), a note.
@@ -295,7 +297,7 @@ function EntryForm({ direction, preset, items, today, restaurantId, currencySymb
 
   const input = { padding: '9px 10px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, boxSizing: 'border-box', background: '#fff' };
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 1010, background: 'rgba(17,24,39,0.45)', display: 'flex', alignItems: isMobile ? 'flex-end' : 'center', justifyContent: 'center', padding: isMobile ? 0 : 16 }}
+    <div style={{ position: 'fixed', inset: 0, zIndex: 10, background: 'rgba(17,24,39,0.45)', display: 'flex', alignItems: isMobile ? 'flex-end' : 'center', justifyContent: 'center', padding: isMobile ? 0 : 16 }}
       onClick={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}>
       <div data-testid="manual-entry-form" style={{ background: '#fff', width: '100%', maxWidth: 640, maxHeight: isMobile ? '92vh' : '88vh', overflowY: 'auto', borderRadius: isMobile ? '16px 16px 0 0' : 16, boxShadow: '0 20px 50px rgba(0,0,0,0.25)' }}>
         <div style={{ padding: '16px 18px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', gap: 10, position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
