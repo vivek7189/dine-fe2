@@ -3139,6 +3139,14 @@ class ApiClient {
     try { return await this.request(`/api/inventory/${restaurantId}/${itemId}/receive`, { method: 'POST', body: data }); }
     finally { this.invalidateCache(`/api/inventory/${restaurantId}`); }
   }
+  // Manual stock: add / use many items by hand (direction 'in' | 'out'), and one month of those entries.
+  async saveManualStock(restaurantId, data) {
+    try { return await this.request(`/api/inventory/${restaurantId}/manual-entries`, { method: 'POST', body: data }); }
+    finally { this.invalidateCache(`/api/inventory/${restaurantId}`); }
+  }
+  async getManualStock(restaurantId, month) {
+    return this.request(`/api/inventory/${restaurantId}/manual-entries?month=${encodeURIComponent(month || '')}`);
+  }
   async getItemStockHistory(restaurantId, itemId) {
     return this.request(`/api/inventory/${restaurantId}/${itemId}/history`);
   }

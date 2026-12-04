@@ -70,6 +70,47 @@ export async function exportInventoryExcel(items, restaurantName = 'inventory') 
   XLSX.writeFile(wb, `${slug(restaurantName)}-inventory-${today()}.xlsx`);
 }
 
+// ── Manual stock month report ─────────────────────────────────────────────────
+// `data` = the /manual-entries payload for one month. Sheet 1: every entry; sheet 2: per item added /
+// used this month and stock now (only items with entries, or all items when there were none).
+export async function exportManualStockExcel(data, restaurantName = 'inventory') {
+  if (!data) return;
+  const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+  const entries = (data.entries || []).map((e, i) => ({
+    '#': i + 1,
+    'Date': e.day || '',
+    'Item': e.itemName || '',
+    'Type': e.kind === 'used' ? 'Used' : (e.source === 'RECEIVE' ? 'Added (received)' : 'Added'),
+    'Quantity': r3(e.quantity),
+    'Unit': e.unit || '',
+    'Entered as': e.enteredUnit && e.enteredUnit !== e.unit ? `${r3(e.enteredQuantity)} ${e.enteredUnit}` : '',
+    'Stock after': e.stockAfter === null || e.stockAfter === undefined ? '' : r3(e.stockAfter),
+    'Value': Math.round((Number(e.totalCost) || 0) * 100) / 100,
+    'Note': e.note || '',
+    'By': e.by || '',
+  }));
+  const withEntries = (data.items || []).filter(i => i.entries > 0);
+  const items = (withEntries.length ? withEntries : (data.items || [])).map((it, i) => ({
+    '#': i + 1,
+    'Item': it.name || '',
+    'Category': it.category || '',
+    'Added this month': r3(it.added),
+    'Used this month': r3(it.used),
+    'Stock now': r3(it.currentStock),
+    'Unit': it.unit || '',
+  }));
+  const XLSX = await import('xlsx');
+  const wb = XLSX.utils.book_new();
+  const add = (rows, name, empty) => {
+    const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [empty]);
+    ws['!cols'] = Object.keys(rows[0] || empty).map(k => ({ wch: Math.max(k.length + 2, 12) }));
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+  add(entries, 'Entries', { 'Date': '', 'Item': 'No entries this month' });
+  add(items, 'By item', { 'Item': 'No items' });
+  XLSX.writeFile(wb, `${slug(restaurantName)}-manual-stock-${data.month || today().slice(0, 7)}.xlsx`);
+}
+
 // ── Recipe Cost Sheet export ──────────────────────────────────────────────────
 // `recipes` = the /api/recipes/:id/cost-export payload: each recipe with servings,
 // totalCost, costPerServing and an ingredients[] list (name, quantity, unit,

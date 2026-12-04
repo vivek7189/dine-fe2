@@ -18,8 +18,10 @@ const getSourceBadge = (source) => {
     adjustment: { bg: '#fffbeb', color: '#d97706', label: 'Adjustment' },
     recipe: { bg: '#ecfdf5', color: '#047857', label: 'Recipe' },
     restock: { bg: '#f0fdf4', color: '#16a34a', label: 'Restock' },
+    manual_out: { bg: '#eff6ff', color: '#3b82f6', label: 'Manual' },
+    manual_in: { bg: '#f0fdf4', color: '#16a34a', label: 'Manual' },
   };
-  return map[source] || { bg: '#f3f4f6', color: '#6b7280', label: source || 'Unknown' };
+  return map[source] || map[String(source || '').toLowerCase()] || { bg: '#f3f4f6', color: '#6b7280', label: source || 'Unknown' };
 };
 
 export default function UsageTab({

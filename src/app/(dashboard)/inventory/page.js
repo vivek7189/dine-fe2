@@ -29,6 +29,7 @@ import LiquorTab from './components/LiquorTab';
 import apiClient from '../../../lib/api';
 import ReceiveStockModal from './components/ReceiveStockModal';
 import CategoriesUnitsModal from './components/CategoriesUnitsModal';
+import ManualStockView from './components/ManualStockView';
 
 // Always-visible 3-step explainer: what inventory is, how dishes connect, what happens on a sale.
 function HowItWorks({ isMobile, onAddItem, onLinkDish, onSoldAsIs, canAdd }) {
@@ -88,6 +89,7 @@ export default function InventoryManagement() {
   const [linkDish, setLinkDish] = useState({ open: false, menuItemId: null });
   const [mappingRefresh, setMappingRefresh] = useState(0);
   const [showCatsUnits, setShowCatsUnits] = useState(false); // Categories & units (owner / admin)
+  const [showManual, setShowManual] = useState(false); // Manual stock page (add / use by hand, month report)
   const openLinkDish = (menuItemId = null) => setLinkDish({ open: true, menuItemId: typeof menuItemId === 'string' ? menuItemId : null });
   const searchParams = useSearchParams();
   // Deep link from the Menu page (?link=<menuItemId>) opens "Link a dish" straight on that dish.
@@ -232,8 +234,14 @@ export default function InventoryManagement() {
               Smart inventory management
             </p>
           </div>
-          {(permissions.add || permissions.update) && (
+          {(permissions.add || permissions.update || permissions.read) && (
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button onClick={() => setShowManual(true)} data-testid="open-manual-stock" title="Add stock and enter what you use, by hand — month view and report" style={{
+                padding: '10px 16px', background: 'white', color: '#065f46', border: '1.5px solid #059669', borderRadius: '10px',
+                fontSize: '13px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px',
+              }}>
+                <FaClipboardCheck size={13} /> Manual stock
+              </button>
               {permissions.update && (
                 <button onClick={() => openReceive(null)} style={{
                   padding: '10px 18px', background: 'linear-gradient(135deg, #059669, #10b981)', color: 'white', border: 'none', borderRadius: '10px',
@@ -595,6 +603,19 @@ export default function InventoryManagement() {
       <CategoriesUnitsModal open={showCatsUnits} onClose={() => setShowCatsUnits(false)} restaurantId={inventory.currentRestaurant?.id}
         settings={inventory.invSettings}
         onSaved={(next) => { inventory.setInvSettings(next); inventory.loadInventoryData && inventory.loadInventoryData(); }} />
+      {showManual && (
+        <ManualStockView
+          restaurantId={inventory.currentRestaurant?.id}
+          restaurantName={inventory.currentRestaurant?.name}
+          inventoryItems={inventory.inventoryItems}
+          recipes={inventory.recipes}
+          isMobile={isMobile}
+          canEdit={!!permissions.update}
+          currencySymbol={typeof getCurrencySymbol === 'function' ? getCurrencySymbol() : ''}
+          onClose={() => setShowManual(false)}
+          onSaved={() => inventory.loadInventoryData?.()}
+        />
+      )}
       <ReceiveStockModal
         open={receive.open}
         preset={receive.preset}

@@ -2980,7 +2980,7 @@ const TX_SOURCE_LABEL = {
   BAR_COUNT: 'Bar count', WASTE: 'Waste', DISH_WASTE: 'Dish waste', EXPIRY: 'Expired', LEFTOVER: 'Leftover',
   PRODUCTION: 'Production', CK_PRODUCTION: 'Central kitchen production', CK_DISTRIBUTION: 'Sent to outlets',
   SUPPLIER_RETURN: 'Returned to supplier', STOCK_TRANSFER: 'Moved', SMART_IMPORT: 'Imported', INITIAL: 'Opening stock',
-  KITCHEN_DISPLAY: 'Used on kitchen screen',
+  KITCHEN_DISPLAY: 'Used on kitchen screen', MANUAL_IN: 'Added by hand (Manual stock)', MANUAL_OUT: 'Used (Manual stock)',
 };
 const txSourceLabel = (src) => TX_SOURCE_LABEL[src] || (src ? String(src).replace(/_/g, ' ').toLowerCase() : '');
 
