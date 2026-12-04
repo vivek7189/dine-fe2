@@ -267,6 +267,8 @@ function EntryForm({ direction, preset, items, today, restaurantId, currencySymb
   const [err, setErr] = useState('');
   const [shortfalls, setShortfalls] = useState(null);
   const requestId = useRef(newRequestId());
+  // A changed form is a new save (a retry of the same form keeps its id, so lines already saved are skipped).
+  useEffect(() => { requestId.current = newRequestId(); }, [lines, day, note, direction]);
   const minDay = useMemo(() => { if (!today) return ''; const t = new Date(`${today}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - 62); return t.toISOString().slice(0, 10); }, [today]);
   const byId = useMemo(() => new Map(items.map(i => [idOf(i), i])), [items]);
 
