@@ -1743,7 +1743,8 @@ function AddInvoiceModal(props) {
   const addItem = () => {
     setInvoiceFormData({
       ...invoiceFormData,
-      items: [...invoiceFormData.items, { inventoryItemId: '', quantity: 1, unitPrice: 0 }]
+      // Qty starts empty — a ready-made "1" was saved as-is for bills of many kg (MFC 11 Dec).
+      items: [...invoiceFormData.items, { inventoryItemId: '', quantity: '', unitPrice: 0 }]
     });
   };
 
@@ -1886,7 +1887,7 @@ function AddInvoiceModal(props) {
               <FocusSelect style={{ ...inputStyle, flex: 2, ...(needsPick && item.scannedName ? { borderColor: '#f59e0b', background: '#fffbeb' } : {}) }} value={item.inventoryItemId}
                 onChange={e => { const picked = inventoryItems.find(i => i.id === e.target.value); patchItem(index, { inventoryItemId: e.target.value, buyUnit: defaultInvoiceBuyUnit(picked?.unit) }); }}>
                 <option value="">Select item</option>
-                {inventoryItems.map(inv => <option key={inv.id} value={inv.id}>{inv.name}</option>)}
+                {inventoryItems.map(inv => <option key={inv.id} value={inv.id}>{inv.unit ? `${inv.name} (${inv.unit === 'l' ? 'L' : inv.unit})` : inv.name}</option>)}
               </FocusSelect>
               <div style={{ flex: 1.4, display: 'flex', gap: '4px' }}>
                 <FocusInput style={{ ...inputStyle, flex: 1, minWidth: 0 }} type="number" min="0" step="any" placeholder="Qty"
@@ -1896,7 +1897,8 @@ function AddInvoiceModal(props) {
                     onChange={e => { const u = e.target.value; patchItem(index, { buyUnit: u, ...(isPackLine(u, inv?.unit) && !(parseFloat(item.packSize) > 0) ? { packSize: itemPackSize(inv, u) } : {}) }); }}>
                     {units.map(u => <option key={u} value={u}>{u === 'l' ? 'L' : u}</option>)}
                   </FocusSelect>
-                ) : (buyUnit ? <span data-testid="invoice-line-unit-fixed" style={{ alignSelf: 'center', fontSize: '12px', color: '#64748b', fontWeight: fx ? 700 : 400 }}>{buyUnit === 'l' ? 'L' : buyUnit}</span> : null)}
+                ) : (buyUnit ? <span data-testid="invoice-line-unit-fixed" style={{ alignSelf: 'center', fontSize: '12px', color: '#64748b', fontWeight: fx ? 700 : 400 }}>{buyUnit === 'l' ? 'L' : buyUnit}</span>
+                  : <span data-testid="invoice-line-unit-none" title="Pick the item — its unit (kg, L, pcs…) shows here" style={{ alignSelf: 'center', fontSize: '12px', color: '#cbd5e1' }}>unit</span>)}
               </div>
               <FocusInput style={{ ...inputStyle, flex: 1 }} type="number" step="0.01" placeholder={buyUnit ? `per ${buyUnit === 'l' ? 'L' : buyUnit}` : 'Rate'}
                 value={item.unitPrice} onChange={e => setRate(index, item, e.target.value)} />
