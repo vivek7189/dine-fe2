@@ -272,6 +272,8 @@ function RestaurantPOSContent() {
     else if (!saveBusyRef.current) saveBusyRef.current = { since: Date.now(), cart };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [processing, placingOrder, savingOrder]);
+  const cartNowRef = useRef(cart); // the cart on screen right now (read after an await)
+  cartNowRef.current = cart;
   // Watchdog: if a billing/order action stays busy longer than the request
   // timeout (see ApiClient), release every busy flag so the button can never
   // stay stuck spinning, and tell the cashier to verify before re-billing.
@@ -2844,8 +2846,10 @@ function RestaurantPOSContent() {
     // with it (MFC 11 Dec: "the first keyed-in item disappears"). Hold the tap with a message instead —
     // only while the cart is still the one being saved (cleared / another table opened → taps work),
     // and never for more than 15 s.
+    // (cartNowRef, not `cart`: menu cards can hold an older copy of this function)
     const busySave = saveBusyRef.current;
-    if (busySave && busySave.cart === cart && cart.length > 0 && Date.now() - busySave.since < 15000) {
+    const cartOnScreen = cartNowRef.current || [];
+    if (busySave && busySave.cart === cartOnScreen && cartOnScreen.length > 0 && Date.now() - busySave.since < 15000) {
       setNotification({ type: 'info', title: 'Saving the last order…', message: `Tap "${itemRaw?.name || 'the item'}" again in a moment`, show: true });
       return;
     }
@@ -6197,13 +6201,17 @@ function RestaurantPOSContent() {
               show: true
             });
 
+            // KOT & Print shows 'Order placed' and empties the cart BEFORE this answer comes back. If the
+            // cashier has already keyed the next order meanwhile, leave it alone: no second clear, no summary
+            // over it (the KOT still prints from kotData). MFC 11 Dec: "2 idli, 2 dosai, 3 parotta → only parotta".
+            const nextOrderStarted = (cartNowRef.current || []).length > 0;
             // Update KOT summary with real IDs — this triggers auto-print in OrderSummary
             setOrderSuccess({
               orderId: _orderId,
               dailyOrderId: _dailyOrderId,
               orderNumberDisplay: _orderObj?.orderNumberDisplay || null,
               taxInvoiceNo: _orderObj?.taxInvoiceNo || null,
-              show: true,
+              show: !nextOrderStarted,
               processing: false,
               message: t('dashboard.orderPlacedToKitchen'),
               kotData: {
@@ -6268,7 +6276,9 @@ function RestaurantPOSContent() {
 
             // Return to tables view AFTER auto-print has had time to fire
             // Auto-print effect in OrderSummary triggers on orderSuccess.kotData change with ~800ms delay
-            if (savedReturnToView === 'tables') {
+            if (nextOrderStarted) {
+              // the next order is on screen — keep it (and the view) as it is
+            } else if (savedReturnToView === 'tables') {
               // React Native WebView (dine-app): stay on KOT summary instead of auto-switching to tables
               // This matches the billing flow where the summary stays visible until user dismisses
               if (typeof window !== 'undefined' && window.ReactNativeWebView) {
