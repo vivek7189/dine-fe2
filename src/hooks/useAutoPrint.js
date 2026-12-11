@@ -53,8 +53,8 @@ function wasPrinted(orderId, type) {
   if (type === 'kot' && typeof window !== 'undefined' && window.__lastLocalPrintedKOT === orderId) {
     return true;
   }
-  // Printed directly by this till (OrderSummary) — kept 5 minutes, unlike the single global above.
-  if ((type === 'kot' || type === 'bill') && wasLocalPrinted(type, orderId, DEDUP_TTL_MS)) return true;
+  // KOT printed directly by this till (OrderSummary) — kept 5 minutes, unlike the single global above.
+  if (type === 'kot' && wasLocalPrinted('kot', orderId, DEDUP_TTL_MS)) return true;
   if (type === 'bill' && typeof window !== 'undefined' && window.__lastLocalPrintedBill === orderId) {
     return true;
   }

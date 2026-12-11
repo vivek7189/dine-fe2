@@ -418,7 +418,6 @@ const OrderSummary = ({
     if (!orderId) return;
     try {
       if (typeof window !== 'undefined') window.__lastLocalPrintedBill = orderId; // dedup vs useAutoPrint
-      markLocalPrinted('bill', orderId);
       const { fiscaliseAndPrint } = await import('../lib/etimsPrint');
       const res = await fiscaliseAndPrint({ restaurantId, order: { id: orderId }, restaurant, printSettings: printSettings || {}, sendToKra });
       if (res && res.error && typeof onEtimsError === 'function') onEtimsError(res);
@@ -1345,7 +1344,6 @@ const OrderSummary = ({
     // are untouched and fall through to the normal combined print below.
     if (hasElectronStations) {
       window.__lastLocalPrintedKOT = thisOrderId; // dedup vs useAutoPrint
-      markLocalPrinted('kot', thisOrderId);
       const kotLabels = {
         kitchenOrder: t('invoice.kitchenOrder'), orderHash: t('invoice.orderHash'),
         table: t('invoice.table'), room: t('invoice.room'), time: t('invoice.time'),
@@ -1358,7 +1356,10 @@ const OrderSummary = ({
       const printCombinedFallback = async () => {
         const k = orderSuccess.kotData;
         const html = k && generateKOTHTML(k, kotPS, kotLabels);
-        if (html) await printDocument({ html, type: 'kot', orderId: thisOrderId, restaurantId, printSettings: printSettings || {}, dedupKey: buildKotDedupKey(k, null) });
+        if (html) {
+          await printDocument({ html, type: 'kot', orderId: thisOrderId, restaurantId, printSettings: printSettings || {}, dedupKey: buildKotDedupKey(k, null) });
+          markLocalPrinted('kot', thisOrderId);
+        }
       };
       (async () => {
         try {
@@ -1424,6 +1425,9 @@ const OrderSummary = ({
               }
             }
           }
+          // Printed here → the realtime echo / poll recovery must not print it again (only once it really
+          // went out: a failed print stays recoverable).
+          if (printedAny) markLocalPrinted('kot', thisOrderId);
           if (!printedAny) await printCombinedFallback();
         } catch (e) {
           console.warn('[OrderSummary] Local station split failed, printing combined:', e?.message);
@@ -1453,7 +1457,7 @@ const OrderSummary = ({
 
       if (isNative) {
         console.log('[OrderSummary] Sending KOT to native printer...');
-        printDocument({
+        const kotPrinted = printDocument({
           html: kotContent, type: 'kot', orderId: k.orderId, restaurantId, printSettings: printSettings || {},
           orderData: {
             restaurantName: k.restaurantName || '',
@@ -1480,7 +1484,7 @@ const OrderSummary = ({
         if (k.orderId) {
           window.__lastLocalPrintedKOT = k.orderId;
           window.__lastKOTPrintedByEffect = k.orderId;
-          markLocalPrinted('kot', k.orderId);
+          Promise.resolve(kotPrinted).then(() => markLocalPrinted('kot', k.orderId)).catch(() => { /* failed → stays recoverable */ });
         }
       } else {
         // Web: window.open + print dialog
@@ -1600,7 +1604,6 @@ const OrderSummary = ({
             const localOrderId = invoice?.id || invoice?.orderId;
             if (localOrderId) {
               window.__lastLocalPrintedBill = localOrderId;
-              markLocalPrinted('bill', localOrderId);
               window.__lastLocalPrintedTokens = localOrderId;
             }
             allHtmlParts.forEach((html, i) => {
@@ -1632,7 +1635,6 @@ const OrderSummary = ({
             const localOrderId = invoice?.id || invoice?.orderId;
             if (localOrderId) {
               window.__lastLocalPrintedBill = localOrderId;
-              markLocalPrinted('bill', localOrderId);
               window.__lastLocalPrintedTokens = localOrderId;
             }
             printDocument({ html: invoiceContent, type: 'bill', orderId: invoice?.id || invoice?.orderId, restaurantId, printSettings: printSettings || {}, orderData: invoiceData });

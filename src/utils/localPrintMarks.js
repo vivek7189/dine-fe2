@@ -1,5 +1,6 @@
-// Tickets this till printed itself (the POS direct print in OrderSummary). useAutoPrint checks these
-// before printing a realtime echo / poll-recovered event, for as long as its own 5-minute marks.
+// KOTs this till printed itself (the POS direct print in OrderSummary), recorded once really printed.
+// useAutoPrint checks these before printing a realtime echo / poll-recovered event, for as long as
+// its own 5-minute marks.
 // The single window.__lastLocalPrinted* values hold ONE order and are wiped every 60 s, so an echo
 // arriving after the wipe, or after the next order was printed, printed the ticket again (MFC 10 Dec:
 // KOT 634 twice, a minute apart).
