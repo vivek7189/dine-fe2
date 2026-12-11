@@ -16,6 +16,7 @@ import { shouldPrintBillHere as shouldPrintBillHereFor } from '../utils/billPrin
 import { generateKOTHTML, generateBillHTML } from '../utils/printHtmlGenerator';
 import { buildTokenSlipHTML } from '../utils/printFontSizes';
 import { isElectron, isReactNativeWebView } from '../utils/platform';
+import { wasLocalPrinted, pruneLocalPrinted } from '../utils/localPrintMarks';
 import apiClient from '../lib/api';
 import { ref, onChildAdded, off, query, orderByChild, startAt } from 'firebase/database';
 import { subscribeRestaurantEvents } from '../lib/realtimeSubscribe';
@@ -52,6 +53,8 @@ function wasPrinted(orderId, type) {
   if (type === 'kot' && typeof window !== 'undefined' && window.__lastLocalPrintedKOT === orderId) {
     return true;
   }
+  // Printed directly by this till (OrderSummary) — kept 5 minutes, unlike the single global above.
+  if ((type === 'kot' || type === 'bill') && wasLocalPrinted(type, orderId, DEDUP_TTL_MS)) return true;
   if (type === 'bill' && typeof window !== 'undefined' && window.__lastLocalPrintedBill === orderId) {
     return true;
   }
@@ -73,6 +76,7 @@ if (typeof window !== 'undefined' && !_autoPrintCleanupInterval) {
     for (const [key, ts] of recentlyPrinted) {
       if (now - ts > DEDUP_TTL_MS) recentlyPrinted.delete(key);
     }
+    pruneLocalPrinted(DEDUP_TTL_MS);
   }, 60000);
 }
 

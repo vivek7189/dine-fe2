@@ -246,6 +246,13 @@ function RestaurantPOSContent() {
   const [loadingSavedOrderId, setLoadingSavedOrderId] = useState(null); // Currently loading order ID
   const [activeSavedOrderId, setActiveSavedOrderId] = useState(null); // Currently loaded saved order
   const [savingOrder, setSavingOrder] = useState(false); // Separate loading state for save order button
+  // The save now running (KOT / bill / save order): when it started and the cart it is saving — see addToCart.
+  const saveBusyRef = useRef(null);
+  useEffect(() => {
+    if (!(processing || placingOrder || savingOrder)) saveBusyRef.current = null;
+    else if (!saveBusyRef.current) saveBusyRef.current = { since: Date.now(), cart };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [processing, placingOrder, savingOrder]);
   // Watchdog: if a billing/order action stays busy longer than the request
   // timeout (see ApiClient), release every busy flag so the button can never
   // stay stuck spinning, and tell the cashier to verify before re-billing.
@@ -2440,6 +2447,15 @@ function RestaurantPOSContent() {
   }, [subCategoryFolders, filteredItems, selectedCategory, categoryIndex]);
 
   const addToCart = (itemRaw) => {
+    // The last order is still saving and its finish clears the cart, so an item tapped now would vanish
+    // with it (MFC 11 Dec: "the first keyed-in item disappears"). Hold the tap with a message instead —
+    // only while the cart is still the one being saved (cleared / another table opened → taps work),
+    // and never for more than 15 s.
+    const busySave = saveBusyRef.current;
+    if (busySave && busySave.cart === cart && cart.length > 0 && Date.now() - busySave.since < 15000) {
+      setNotification({ type: 'info', title: 'Saving the last order…', message: `Tap "${itemRaw?.name || 'the item'}" again in a moment`, show: true });
+      return;
+    }
     // Weight-based items: open weight popup instead of adding directly
     if (itemRaw?.soldByWeight && !itemRaw._weightConfirmed) {
       setShowWeightPopup(itemRaw);
