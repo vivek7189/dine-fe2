@@ -10,6 +10,13 @@ import {
   getOfflineOrderCount,
 } from './offlineDb';
 
+// A queued order edit replays later: without the "items as loaded" fingerprint (a refused replay
+// would be lost — it is saved as before).
+const withoutBaseSig = (d) => {
+  if (!d || typeof d !== 'object' || !('baseItemsSignature' in d)) return d;
+  const { baseItemsSignature: _sig, ...rest } = d;
+  return rest;
+};
 const MAX_RETRIES = 5;
 const BACKOFF_BASE_MS = 2000;
 const MAX_BACKOFF_MS = 30000;
@@ -209,13 +216,13 @@ async function executeOfflineAction(apiClient, orderData) {
             serverStatus = o && o.status ? String(o.status).toLowerCase() : null;
           } catch (_) { serverStatus = null; } // unknown → don't risk a second completion
           if (serverStatus && serverStatus !== 'completed') {
-            await apiClient.updateOrder(orderId, orderData._updateBackup, { headers: syncHeaders });
+            await apiClient.updateOrder(orderId, withoutBaseSig(orderData._updateBackup), { headers: syncHeaders });
           }
         }
         await apiClient.verifyPayment({ ...orderData._paymentData, orderId: (orderData._paymentData && orderData._paymentData.orderId) || orderId });
         return { order: { id: orderId }, actionType: action };
       }
-      const response = await apiClient.updateOrder(orderId, cleanData, { headers: syncHeaders });
+      const response = await apiClient.updateOrder(orderId, withoutBaseSig(cleanData), { headers: syncHeaders });
       if (response.data && orderData._paymentData) {
         try {
           await apiClient.verifyPayment(orderData._paymentData);

@@ -695,7 +695,11 @@ class ApiClient {
         throw new Error(errorData.message || errorData.error || 'Access denied.');
       }
 
-      throw new Error(errorData.message || errorData.error || `API request failed (${result.status_code})`);
+      const apiErr = new Error(errorData.message || errorData.error || `API request failed (${result.status_code})`);
+      apiErr.status = result.status_code; // same fields as the web path (e.g. 409 ORDER_CHANGED)
+      apiErr.code = errorData && errorData.code;
+      apiErr.data = errorData;
+      throw apiErr;
     }
 
     // Report network status — from_cache on Electron/Tauri just means "local-first SQLite",
@@ -780,7 +784,11 @@ class ApiClient {
         throw new Error(errorData.message || errorData.error || 'Access denied.');
       }
 
-      throw new Error(errorData.message || errorData.error || `API request failed (${result.status_code})`);
+      const apiErr = new Error(errorData.message || errorData.error || `API request failed (${result.status_code})`);
+      apiErr.status = result.status_code; // same fields as the web path (e.g. 409 ORDER_CHANGED)
+      apiErr.code = errorData && errorData.code;
+      apiErr.data = errorData;
+      throw apiErr;
     }
 
     // Report network status — from_cache on Electron/Tauri just means "local-first SQLite",

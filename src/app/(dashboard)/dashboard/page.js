@@ -86,6 +86,7 @@ import { useLoading } from '../../../contexts/LoadingContext';
 // IntelligentChatbot and RAGInitializer are dynamically imported above
 import { getCachedDashboardData, setCachedDashboardData, getCachedTablesData, setCachedTablesData } from '../../../utils/dashboardCache';
 import { getOrderItemKey, getOrderItemBaseKey, sanitizeSeat, seatLabel } from '../../../utils/orderItemKey';
+import { orderItemsSignature, isOrderChangedError, cartAdditionsSince, addLinesToCart } from '../../../utils/orderSignature';
 import { orderDisplayNumber } from '../../../utils/orderNumber';
 import { buildCategoryIndex, resolveCategoryPath, isAncestorOrSelf } from '../../../utils/categoryTree';
 import CategorySubRow from '../../../components/CategorySubRow';
@@ -4178,6 +4179,34 @@ function RestaurantPOSContent() {
     }
   };
 
+  // ── Same table edited on two devices (cashier POS + waiter app) ──
+  // Item saves of an opened order carry the fingerprint of its items as loaded; if the waiter (or
+  // another till) changed the order meanwhile, the server refuses with ORDER_CHANGED instead of this
+  // till overwriting their items. Then: load the latest items, keep what this till added, and let
+  // staff check and press again (nothing is saved or printed until they do).
+  const orderBaseSig = () => (currentOrder?.id && Array.isArray(currentOrder.items) && currentOrder.items.length
+    ? { baseItemsSignature: orderItemsSignature(currentOrder.items) } : {});
+  const recoverFromOrderChanged = async (error) => {
+    if (!isOrderChangedError(error) || !currentOrder?.id) return false;
+    const st = String(error?.data?.order?.status || '').toLowerCase();
+    if (st === 'completed' || st === 'cancelled') {
+      setNotification({ type: 'error', title: 'Order already closed', message: 'This order was billed or cancelled on another device. Check it on the Tables screen.', show: true });
+      setTimeout(() => setNotification(null), 7000);
+      return true;
+    }
+    if (typeof window !== 'undefined') window.__autoPrintKOT = false; // nothing was sent — no print on the next save
+    const additions = cartAdditionsSince(currentOrder.items, cartNowRef.current || cart);
+    try {
+      await triggerOrderLookup(currentOrder.id);
+    } catch (e) {
+      console.warn('recoverFromOrderChanged: reload failed', e?.message);
+    }
+    if (additions.length) setCart(prev => addLinesToCart(prev, additions));
+    setNotification({ type: 'warning', title: 'Table changed on another device', message: 'The latest items were loaded and your new items kept. Check the order and press again.', show: true });
+    setTimeout(() => setNotification(null), 8000);
+    return true;
+  };
+
   const processOrder = async (taxData = {}) => {
     if (cart.length === 0 || !selectedRestaurant?.id) return;
 
@@ -4447,7 +4476,7 @@ function RestaurantPOSContent() {
             paymentStatus: partialPay != null ? (partialPay === 0 ? 'due' : 'partial') : 'completed'
           },
         };
-        const response = await apiClient.updateOrder(currentOrder.id, updateData);
+        const response = await apiClient.updateOrder(currentOrder.id, { ...updateData, ...orderBaseSig() });
         billingExisting.updateSaved = true; // the completion is saved (server, or this till's own sync)
 
         // Cloud returns { message, data: { orderId } }, Electron local fallback returns { order, success }
@@ -4906,6 +4935,8 @@ function RestaurantPOSContent() {
           'occupied', currentOrder?.id || null, null
         );
       }
+
+      if (await recoverFromOrderChanged(error)) { setProcessing(false); return null; }
 
       // If this is a network error (offline), try to queue the billing offline
       // Electron: also allow IndexedDB fallback — the local SQLite path may have failed
@@ -5517,7 +5548,7 @@ function RestaurantPOSContent() {
       };
 
       stampChair(updateData);
-      const response = await apiClient.updateOrder(currentOrder.id, updateData);
+      const response = await apiClient.updateOrder(currentOrder.id, { ...updateData, ...orderBaseSig() });
 
       // Cloud returns { message, data: { orderId } }, Electron local fallback returns { order, success }
       if (response?.data || response?.success) {
@@ -5567,6 +5598,7 @@ function RestaurantPOSContent() {
       }
     } catch (error) {
       console.error('Update order without KOT error:', error);
+      if (await recoverFromOrderChanged(error)) return;
       setNotification({ type: 'error', title: 'Update Failed', message: error.message || 'Failed to update order', show: true });
       setTimeout(() => setNotification(null), 5000);
     } finally {
@@ -5735,7 +5767,7 @@ function RestaurantPOSContent() {
         if (seatOnlyUpdate) updateData.skipKOT = true;
 
         stampChair(updateData);
-        const response = await apiClient.updateOrder(currentOrder.id, updateData);
+        const response = await apiClient.updateOrder(currentOrder.id, { ...updateData, ...orderBaseSig() });
 
         // Cloud returns { message, data: { orderId } }, Electron local fallback returns { order, success }
         if (response?.data || response?.success) {
@@ -6441,6 +6473,7 @@ function RestaurantPOSContent() {
       }
     } catch (error) {
       console.error('Place order error:', error);
+      if (await recoverFromOrderChanged(error)) return;
       
       // Extract error message from the API response
       let errorMessage = 'Failed to place order. Please try again.';

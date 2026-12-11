@@ -417,6 +417,10 @@ async function handleApiRequest({ endpoint, method, body, headers }) {
 
   // ── OFFLINE WRITES: local-first + queue for sync ────────────────────────
   try {
+    // A queued edit is replayed later: the "items as loaded" fingerprint would make the server refuse
+    // it (409) if anyone touched the order meanwhile, and a refused replay is dropped — so the queued
+    // copy goes without it (saved as before).
+    if (parsedBody && typeof parsedBody === 'object' && 'baseItemsSignature' in parsedBody) delete parsedBody.baseItemsSignature;
     debugLog(`OFFLINE WRITE: calling routeLocally for ${m} ${endpoint}`);
     const localResult = routeLocally(endpoint, m, parsedBody, caller);
     debugLog(`OFFLINE WRITE: routeLocally returned handled=${localResult.handled}, statusCode=${localResult.statusCode || 'n/a'}`);
