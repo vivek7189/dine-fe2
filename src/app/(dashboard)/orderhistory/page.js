@@ -6554,11 +6554,11 @@ const OrderHistory = () => {
                 </div>
 
                 {/* Edit History */}
-                {editCompletedHistory.length > 0 && (
+                {Array.isArray(editCompletedHistory) && editCompletedHistory.length > 0 && (
                   <div>
                     <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 block">Edit History</label>
                     <div className="space-y-2">
-                      {editCompletedHistory.slice().reverse().map((entry, i) => (
+                      {editCompletedHistory.filter(e => e && typeof e === 'object').reverse().map((entry, i) => (
                         <div key={i} className="bg-amber-50 border border-amber-200 rounded-xl p-3">
                           <div className="flex items-center justify-between mb-1.5">
                             <span className="text-xs font-semibold text-amber-800">
@@ -6569,7 +6569,9 @@ const OrderHistory = () => {
                             </span>
                           </div>
                           <div className="space-y-0.5">
-                            {entry.type === 'items' ? (
+                            {/* items-style entry = changes is an object ({itemsAdded…}): 'items' here, 'billing' when
+                                items were edited on a paid bill from the POS (XPRESS 2337 crashed on .map of it) */}
+                            {entry.type === 'items' || (entry.changes && typeof entry.changes === 'object' && !Array.isArray(entry.changes)) ? (
                               <>
                                 {entry.editReason && <div className="text-xs text-gray-600 italic mb-1">Reason: {entry.editReason}</div>}
                                 {(entry.changes?.itemsAdded || []).map((item, j) => (
@@ -6586,7 +6588,7 @@ const OrderHistory = () => {
                                 )}
                               </>
                             ) : (
-                              (entry.changes || []).map((c, j) => (
+                              (Array.isArray(entry.changes) ? entry.changes : []).map((c, j) => (
                                 <div key={j} className="text-xs text-gray-700">
                                   <span className="font-medium">{c.field}</span>: <span className="text-red-600 line-through">{c.from || '(empty)'}</span> → <span className="text-green-700 font-medium">{c.to || '(empty)'}</span>
                                 </div>
