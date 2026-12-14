@@ -52,15 +52,32 @@ jobs:
           # kept versions (~2.5 GB) blows the GB-MONTHS free tier given how often we build,
           # so we keep ZERO. Runs after every build (workflow_run) once its Release is
           # published, plus daily — so storage stays at ~0. Nothing user-facing is lost.
+          #
+          # Only artifacts of FINISHED runs are deleted. A build still running (e.g. the server
+          # app's macOS leg while the cloud app already finished) has not made its Release yet —
+          # deleting its Windows artifact then shipped the release without the .exe
+          # (v1.14.237-server 11 Dec, v1.14.238-server 14 Dec). Its own completion re-runs this.
           gh api --paginate "/repos/$REPO/actions/artifacts?per_page=100" \
-            --jq '.artifacts[].id' > ids.txt || true
-          total=$(wc -l < ids.txt | tr -d ' '); echo "Artifacts to delete: $total"
-          deleted=0
-          while read -r id; do
+            --jq '.artifacts[] | "\(.id) \(.workflow_run.id // "")"' > ids.txt || true
+          total=$(wc -l < ids.txt | tr -d ' '); echo "Artifacts found: $total"
+          deleted=0; kept=0
+          : > runs.txt   # "<run id> <status>" cache, one API call per run
+          while read -r id run; do
             [ -z "${id:-}" ] && continue
+            if [ -z "${run:-}" ]; then echo "  keep $id (no run id)"; kept=$((kept+1)); continue; fi
+            st=$(awk -v r="$run" '$1==r {print $2; exit}' runs.txt)
+            if [ -z "$st" ]; then
+              # unknown / lookup failed → treated as running (keep; the daily run retries)
+              st=$(gh api "/repos/$REPO/actions/runs/$run" --jq '.status' 2>/dev/null || true)
+              [ -z "$st" ] && st=unknown
+              echo "$run $st" >> runs.txt
+            fi
+            if [ "$st" != "completed" ]; then
+              echo "  keep $id (run $run is $st)"; kept=$((kept+1)); continue
+            fi
             gh api -X DELETE "/repos/$REPO/actions/artifacts/$id" >/dev/null 2>&1 && deleted=$((deleted+1)) || echo "  (fail $id)"
           done < ids.txt
-          echo "Deleted $deleted artifacts (0 kept). Installers remain on the Releases page."
+          echo "Deleted $deleted artifacts, kept $kept of unfinished runs. Installers remain on the Releases page."
 
       - name: Prune RELEASES beyond the newest N per channel (tags preserved)
         run: |
