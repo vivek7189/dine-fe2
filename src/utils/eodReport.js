@@ -9,6 +9,7 @@
 // a settlement bill each of its parts).
 
 import { isMpesaMethod } from './paymentReference';
+import { toJsDate } from './dateParse';
 
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const CLOSED = new Set(['completed', 'cancelled', 'refunded', 'deleted', 'saved']);
@@ -67,7 +68,8 @@ export function summarizeEod(orders, labelOf = (id) => id) {
     const isMpesa = isMpesaMethod(o.paymentMethod) || splits.some(s => isMpesaMethod(s.method));
     if (isMpesa && paid > 0) {
       const mp = splits.length >= 2 ? splits.filter(s => isMpesaMethod(s.method)).reduce((s, x) => s + Number(x.amount), 0) : paid;
-      out.mpesa.push({ id: o.id, order: o, at: o.completedAt || o.createdAt, amount: r2(mp), ref: o.paymentReference || '' });
+      // times arrive as server timestamps ({_seconds}) or strings → a Date (or null)
+      out.mpesa.push({ id: o.id, order: o, at: toJsDate(o.completedAt) || toJsDate(o.createdAt), amount: r2(mp), ref: o.paymentReference || '' });
     }
 
     for (const it of Array.isArray(o.items) ? o.items : []) {
@@ -90,7 +92,7 @@ export function summarizeEod(orders, labelOf = (id) => id) {
   out.items = [...items.values()].map(i => ({ ...i, qty: r2(i.qty), amount: r2(i.amount) })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
   out.methods = [...methods.values()].map(m => ({ ...m, amount: r2(m.amount) })).sort((a, b) => b.amount - a.amount);
   out.taxes = [...taxes.entries()].map(([name, amount]) => ({ name, amount: r2(amount) }));
-  const timeOf = (m) => { const t = m.at ? new Date(m.at).getTime() : NaN; return Number.isFinite(t) ? t : Infinity; }; // no time → last
+  const timeOf = (m) => (m.at ? m.at.getTime() : Infinity); // no time → last
   out.mpesa.sort((a, b) => timeOf(a) - timeOf(b));
   for (const k of ['paid', 'credit', 'pending', 'voided', 'refunded', 'discount', 'itemQty']) out[k] = r2(out[k]);
   out.total = r2(out.paid + out.credit + out.pending);
