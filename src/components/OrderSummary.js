@@ -44,6 +44,7 @@ const splitGstForDisplay = (tb, countryCode) => {
 };
 import { generateBillHTML, generateKOTHTML } from '../utils/printHtmlGenerator';
 import { orderDisplayNumber, billNumberLabel } from '../utils/orderNumber';
+import { cleanPaymentReference, isMpesaMethod } from '../utils/paymentReference';
 import { buildSplitInvoice } from '../utils/printTemplates/helpers';
 import { seatLabel, sanitizeSeat, getOrderItemKey } from '../utils/orderItemKey';
 import { printDocument, printHtmlInHiddenFrame, supportsNativeAutoPrint, buildKotDedupKey } from '../utils/printBridge';
@@ -173,6 +174,8 @@ const OrderSummary = ({
   onCustomerMobileChange,
   customerTin,            // #20 walk-in KRA PIN (Kenya eTIMS)
   onCustomerTinChange,
+  paymentReference,       // M-Pesa transaction code typed at billing (box shown only for an M-Pesa method)
+  onPaymentReferenceChange,
   etimsEnabled,           // only show the KRA PIN field when eTIMS is on
   restaurant,             // full restaurant object — drives the Kenya eTIMS fiscalise decision
   onEtimsError,           // optional: surface a KRA fiscalisation error (dashboards pass a notifier)
@@ -2742,6 +2745,7 @@ const OrderSummary = ({
         customerTin: customerTin || null,
         customerPhone: customerMobile || '',
         paymentMethod: paymentMethod || 'cash',
+        paymentReference: (!fullDueMode && paymentReference) || null, // M-Pesa transaction code → printed on the bill
         paymentMethodLabel: (() => {
           // Standard-POS: an unpaid (credit / pay-later) bill must not show a tender.
           if (fullDueMode) return 'Credit';
@@ -6907,6 +6911,29 @@ const OrderSummary = ({
                     );
                   })}
                 </div>
+                {/* M-Pesa transaction code — shown when an M-Pesa method is chosen; optional, never blocks billing */}
+                {onPaymentReferenceChange && isMpesaMethod(paymentMethod, (Array.isArray(posSettings.paymentMethods) ? posSettings.paymentMethods : []).find(m => m?.id === paymentMethod)?.label) && (
+                  <input
+                    type="text"
+                    data-testid="mpesa-ref"
+                    placeholder="M-Pesa Transaction ID (e.g. SL45HX2K9P)"
+                    value={paymentReference || ''}
+                    onChange={(e) => onPaymentReferenceChange(cleanPaymentReference(e.target.value))}
+                    style={{
+                      width: '100%',
+                      marginTop: isMobile ? '4px' : '6px',
+                      padding: isMobile ? '6px 8px' : '8px 10px',
+                      border: '1.5px solid #86efac',
+                      borderRadius: isMobile ? '6px' : '8px',
+                      fontSize: isMobile ? '11px' : '12px',
+                      outline: 'none',
+                      backgroundColor: dm ? dm.inputBg : '#ffffff',
+                      color: dm ? dm.text : '#111827',
+                      boxSizing: 'border-box',
+                      letterSpacing: '0.04em',
+                    }}
+                  />
+                )}
               </div>}
 
             </div>

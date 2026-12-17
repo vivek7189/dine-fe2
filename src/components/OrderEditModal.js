@@ -13,6 +13,7 @@ import { buildCategoryIndex, isAncestorOrSelf } from '../utils/categoryTree';
 import MenuItemCard from './MenuItemCard';
 import { sanitizeSeat, getOrderItemKey } from '../utils/orderItemKey';
 import { isKraPin, kraPinLocked, KRA_PIN_HINT } from '../utils/kraPin';
+import { isMpesaMethod } from '../utils/paymentReference';
 
 /**
  * Edit Order modal — rebuilt to reuse the dashboard billing UI.
@@ -57,6 +58,7 @@ const OrderEditModal = ({
   const [modalCustomerName, setModalCustomerName] = useState('');
   const [modalCustomerMobile, setModalCustomerMobile] = useState('');
   const [modalCustomerTin, setModalCustomerTin] = useState(''); // customer's KRA PIN (Kenya eTIMS)
+  const [modalPaymentReference, setModalPaymentReference] = useState(''); // M-Pesa transaction code
   // The CRM customer OrderSummary resolves from the phone (parity with dashboard),
   // used to re-link customerId on save (loyalty/wallet accrual).
   const [editCustomerData, setEditCustomerData] = useState(null);
@@ -109,6 +111,7 @@ const OrderEditModal = ({
     setModalCustomerName('');
     setModalCustomerMobile('');
     setModalCustomerTin('');
+    setModalPaymentReference('');
     setActiveSeat(null);
     setErrorMsg(null);
     setLoading(true);
@@ -200,6 +203,7 @@ const OrderEditModal = ({
           setModalCustomerName(ord.customerInfo?.name || '');
           setModalCustomerMobile(ord.customerInfo?.phone || '');
           setModalCustomerTin(ord.customerTin || '');
+          setModalPaymentReference(ord.paymentReference || '');
         } else {
           setErrorMsg('Order not found');
         }
@@ -498,6 +502,9 @@ const OrderEditModal = ({
         customerId: editCustomerData?.id || order.customerId || null,
         assignedStaff: order.assignedStaff || null,
         ...(pinChanged ? { customerTin: modalCustomerTin } : {}),
+        // M-Pesa transaction code — only when an M-Pesa method is chosen and the code changed
+        ...(isMpesaMethod(modalPaymentMethod, (selectedRestaurant?.posSettings?.paymentMethods || []).find(m => m?.id === modalPaymentMethod)?.label)
+          && modalPaymentReference !== (order?.paymentReference || '') ? { paymentReference: modalPaymentReference || null } : {}),
         customerInfo: {
           name: modalCustomerName || order.customerInfo?.name || '',
           phone: modalCustomerMobile || order.customerInfo?.phone || null,
@@ -802,6 +809,8 @@ const OrderEditModal = ({
                 etimsEnabled={kraPinEditable}
                 customerTin={modalCustomerTin}
                 onCustomerTinChange={setModalCustomerTin}
+                paymentReference={modalPaymentReference}
+                onPaymentReferenceChange={setModalPaymentReference}
                 processing={saving}
                 placingOrder={false}
                 orderSuccess={false}

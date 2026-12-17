@@ -49,6 +49,8 @@ export default function DashboardTablesPanel({
   onTableNumberChange,
   onCustomerNameChange,
   onCustomerMobileChange,
+  paymentReference,          // M-Pesa transaction code (dashboard state) → the billing panel's box
+  onPaymentReferenceChange,
   processing,
   placingOrder,
   orderSuccess,
@@ -463,6 +465,7 @@ export default function DashboardTablesPanel({
       taxLabel: selectedRestaurant?.currencySettings?.taxLabel || '',
       customerName: order.customerDisplay?.name || order.customerInfo?.name || order.customerName,
       customerTin: order.customerTin || null,
+      paymentReference: order.paymentReference || null, // M-Pesa transaction code → printed on the bill
     };
   };
 
@@ -568,6 +571,7 @@ export default function DashboardTablesPanel({
         orderId: order.id,
         customerName: order.customerDisplay?.name || order.customerInfo?.name || order.customerName,
       customerTin: order.customerTin || null,
+      paymentReference: order.paymentReference || null, // M-Pesa transaction code → printed on the bill
         covers: order.covers || 1,
       };
       const kotHtml = generateKOTHTML(kotData, printSettings || {});
@@ -1412,6 +1416,8 @@ export default function DashboardTablesPanel({
                     onTableNumberChange={onTableNumberChange}
                     onCustomerNameChange={onCustomerNameChange}
                     onCustomerMobileChange={onCustomerMobileChange}
+                    paymentReference={paymentReference}
+                    onPaymentReferenceChange={onPaymentReferenceChange}
                     processing={processing}
                     placingOrder={placingOrder}
                     orderSuccess={orderSuccess}

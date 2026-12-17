@@ -55,6 +55,15 @@ export function generateBillHTML(invoice, printSettings = {}, labels = {}) {
       html = /<body[^>]*>/.test(html) ? html.replace(/(<body[^>]*>)/, `$1${banner}`) : (banner + html);
     }
   } catch (_) { /* never block printing */ }
+  // M-Pesa transaction code typed at billing (invoice.paymentReference) — one line at the bottom of
+  // every bill template, above the KRA block.
+  try {
+    if (invoice && invoice.paymentReference) {
+      const ref = String(invoice.paymentReference).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const line = `<div style="border-top:1px dashed #000;margin-top:6px;padding-top:6px;font-family:'Courier New',monospace;font-size:11px;display:flex;justify-content:space-between;gap:8px;"><span>M-Pesa Ref</span><span style="text-align:right;word-break:break-all;">${ref}</span></div>`;
+      html = html.includes('</body>') ? html.replace('</body>', `${line}</body>`) : (html + line);
+    }
+  } catch (_) { /* never block printing */ }
   // Kenya KRA eTIMS: once an order is fiscalised (order.etims.rcptSign present) the KRA fiscal block
   // must appear on EVERY receipt — first print, reprint, preview. Because THIS is the single choke
   // point for all bill prints, appending here covers them all (the QR is included when a data-URI was

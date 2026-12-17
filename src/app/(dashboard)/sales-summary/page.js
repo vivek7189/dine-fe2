@@ -20,7 +20,14 @@ import {
   FaChevronDown,
   FaFileExcel,
   FaCreditCard,
+  FaPrint,
 } from 'react-icons/fa';
+import { summarizeEod, eodSlipSections, periodRange, fetchOrdersInRange } from '../../../utils/eodReport';
+import { buildReportSlip } from '../../../utils/printTemplates/report';
+import { printReport } from '../../../utils/printReport';
+import { posPaymentMethodOptions, paymentMethodLabel } from '../../../utils/paymentMethodOptions';
+import { isMpesaMethod } from '../../../utils/paymentReference';
+import { orderDisplayNumber } from '../../../utils/orderNumber';
 
 export default function SalesSummaryPage() {
   const router = useRouter();
@@ -53,6 +60,13 @@ export default function SalesSummaryPage() {
   const [sortBy, setSortBy] = useState('quantity'); // quantity | revenue | name
   const [sortDir, setSortDir] = useState('desc');
   const [searchTerm, setSearchTerm] = useState('');
+
+  // The restaurant's own payment methods (labels like M-PESA / GLOVO) — for the EOD receipt and M-Pesa list.
+  const [posSettings, setPosSettings] = useState(null);
+  const [eodBusy, setEodBusy] = useState(false);
+  const [eodMsg, setEodMsg] = useState(null);
+  const [mpesaRows, setMpesaRows] = useState(null); // M-Pesa bills of the period (Payment Mode tab)
+  const [mpesaLoading, setMpesaLoading] = useState(false);
 
   // Load restaurant info (same resolution as order history page)
   useEffect(() => {
@@ -99,6 +113,85 @@ export default function SalesSummaryPage() {
     };
     loadUser();
   }, []);
+
+  // The restaurant's payment-method list (posSettings) — saved restaurant first, else the API.
+  useEffect(() => {
+    if (!restaurantId) return;
+    let alive = true;
+    (async () => {
+      let ps = null;
+      try {
+        const saved = JSON.parse(localStorage.getItem('selectedRestaurant') || 'null');
+        if (saved && saved.id === restaurantId && saved.posSettings) ps = saved.posSettings;
+      } catch (_) {}
+      try {
+        const r = await apiClient.getRestaurant(restaurantId);
+        const rest = (r && r.restaurant) || r;
+        if (rest && rest.posSettings) ps = rest.posSettings;
+      } catch (_) { /* offline → the saved one */ }
+      if (alive) setPosSettings(ps || {});
+    })();
+    return () => { alive = false; };
+  }, [restaurantId]);
+
+  const methodLabelOf = (id) => paymentMethodLabel(id, posPaymentMethodOptions(posSettings || {}));
+  const hasMpesa = (Array.isArray(posSettings?.paymentMethods) ? posSettings.paymentMethods : [])
+    .some(m => m && m.enabled !== false && isMpesaMethod(m.id, m.label));
+
+  // The period's bills (same period + section as the page), for the EOD receipt and the M-Pesa list.
+  const loadPeriodOrders = async () => {
+    const range = periodRange(activePeriod, { customStart: customStartDate, customEnd: customEndDate, dayStartHour: apiClient.getBusinessDayStartHour() });
+    let orders = await fetchOrdersInRange(apiClient, restaurantId, range);
+    if (selectedSubRestaurant) orders = orders.filter(o => o.subRestaurantId === selectedSubRestaurant);
+    return { orders, range };
+  };
+
+  // M-Pesa transactions list — loaded when the Payment Mode tab is open.
+  useEffect(() => {
+    if (!restaurantId || !hasMpesa || activeTab !== 'payment') return;
+    if (activePeriod === 'custom' && !(customStartDate && customEndDate)) return;
+    let alive = true;
+    setMpesaLoading(true);
+    loadPeriodOrders()
+      .then(({ orders }) => { if (alive) setMpesaRows(summarizeEod(orders, methodLabelOf).mpesa); })
+      .catch(() => { if (alive) setMpesaRows([]); })
+      .finally(() => { if (alive) setMpesaLoading(false); });
+    return () => { alive = false; };
+  }, [restaurantId, hasMpesa, activeTab, activePeriod, summary, selectedSubRestaurant]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // End-of-day receipt — printed the way this device prints bills (desktop: bill printer; web: print dialog).
+  const handlePrintEod = async () => {
+    if (!restaurantId || eodBusy) return;
+    setEodBusy(true); setEodMsg(null);
+    try {
+      const { orders, range } = await loadPeriodOrders();
+      const s = summarizeEod(orders, methodLabelOf);
+      let printSettings = {};
+      try { const ps = await apiClient.getPrintSettings(restaurantId); printSettings = ps?.printSettings || {}; } catch (_) { /* defaults */ }
+      const fmt = (d) => d.toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const slip = buildReportSlip({
+        restaurantName: printSettings.receiptName || restaurantName,
+        title: 'END OF DAY REPORT',
+        subLines: [getPeriodLabel(), `${fmt(range.start)} - ${fmt(range.end)}`],
+        sections: eodSlipSections(s, formatCurrency),
+      }, printSettings);
+      const r = await printReport(slip, { printSettings, label: 'End of day report' });
+      setEodMsg({ ok: true, text: r.method === 'dialog' ? 'Print dialog opened' : 'Sent to printer' });
+    } catch (err) {
+      setEodMsg({ ok: false, text: err?.message || 'Could not print the report' });
+    } finally {
+      setEodBusy(false);
+      setTimeout(() => setEodMsg(null), 6000);
+    }
+  };
+
+  const handleMpesaExcel = async () => {
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    const rows = (mpesaRows || []).map(m => [m.at ? new Date(m.at).toLocaleString() : '', orderDisplayNumber(m.order), m.amount, m.ref || '']);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Time', 'Bill #', 'Amount', 'M-Pesa Transaction ID'], ...rows]), 'mpesa');
+    XLSX.writeFile(wb, 'sales-mpesa-transactions.xlsx');
+  };
 
   // Load sub-restaurants when restaurant changes
   useEffect(() => {
@@ -266,6 +359,19 @@ export default function SalesSummaryPage() {
                 <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Sales Summary</h1>
                 <p className="text-xs text-gray-500">{restaurantName} &middot; {getPeriodLabel()}</p>
               </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {eodMsg && <span className={`text-xs font-medium ${eodMsg.ok ? 'text-emerald-700' : 'text-red-600'}`}>{eodMsg.text}</span>}
+              <button
+                data-testid="print-eod"
+                onClick={handlePrintEod}
+                disabled={eodBusy || !restaurantId || (activePeriod === 'custom' && !(customStartDate && customEndDate))}
+                className="flex items-center gap-1.5 bg-gray-900 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium hover:bg-gray-800 disabled:opacity-50 transition-colors shadow-sm"
+                title="Print the end-of-day report as a receipt"
+              >
+                {eodBusy ? <FaSpinner className="animate-spin text-xs" /> : <FaPrint className="text-xs" />}
+                Print EOD receipt
+              </button>
             </div>
           </div>
 
@@ -879,6 +985,49 @@ export default function SalesSummaryPage() {
                   </div>
                 ) : (
                   <div className="text-center py-12 text-gray-400">No payment data available for this period</div>
+                )}
+              </div>
+            )}
+
+            {/* M-Pesa transactions — each M-Pesa bill with its transaction ID (restaurants with an M-Pesa method) */}
+            {activeTab === 'payment' && hasMpesa && (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mt-4" data-testid="mpesa-transactions">
+                <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+                  <h3 className="text-base font-bold text-gray-800">M-Pesa transactions{mpesaRows ? ` (${mpesaRows.length})` : ''}</h3>
+                  {mpesaRows && mpesaRows.length > 0 && (
+                    <button onClick={handleMpesaExcel} className="flex items-center gap-1.5 bg-emerald-600 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors shadow-sm">
+                      <FaFileExcel className="text-xs" />
+                      Download Excel
+                    </button>
+                  )}
+                </div>
+                {mpesaLoading && !mpesaRows ? (
+                  <div className="flex items-center justify-center py-10 text-gray-400"><FaSpinner className="animate-spin mr-2" /> Loading…</div>
+                ) : mpesaRows && mpesaRows.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="bg-gray-50 text-left text-xs text-gray-500 uppercase">
+                          <th className="px-4 py-2.5 font-semibold">Time</th>
+                          <th className="px-4 py-2.5 font-semibold">Bill #</th>
+                          <th className="px-4 py-2.5 font-semibold text-right">Amount</th>
+                          <th className="px-4 py-2.5 font-semibold">Transaction ID</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50">
+                        {mpesaRows.map(m => (
+                          <tr key={m.id} className="hover:bg-gray-50/80">
+                            <td className="px-4 py-2.5 text-sm text-gray-600 whitespace-nowrap">{m.at ? new Date(m.at).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                            <td className="px-4 py-2.5 text-sm font-medium text-gray-800">{orderDisplayNumber(m.order)}</td>
+                            <td className="px-4 py-2.5 text-sm text-right font-semibold text-gray-800">{formatCurrency(m.amount)}</td>
+                            <td className="px-4 py-2.5 text-sm font-mono">{m.ref ? <span className="text-gray-900">{m.ref}</span> : <span className="text-gray-400">—</span>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="text-center py-10 text-gray-400">No M-Pesa payments in this period</div>
                 )}
               </div>
             )}

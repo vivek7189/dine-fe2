@@ -2141,6 +2141,7 @@ const TableManagement = () => {
       taxLabel: selectedRestaurant?.currencySettings?.taxLabel || '',
       customerName: order.customerDisplay?.name || order.customerInfo?.name || order.customerName,
       customerTin: order.customerTin || null,
+      paymentReference: order.paymentReference || null, // M-Pesa transaction code → printed on the bill
     };
   };
 

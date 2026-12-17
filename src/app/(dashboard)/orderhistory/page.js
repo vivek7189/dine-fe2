@@ -1,6 +1,6 @@
 'use client';
 
-import { posPaymentMethodOptions } from '../../../utils/paymentMethodOptions';
+import { posPaymentMethodOptions, paymentMethodLabel } from '../../../utils/paymentMethodOptions';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -33,6 +33,7 @@ import { toPrintDate, buildBillIdentity } from '../../../utils/printTemplates/he
 import { orderDisplayNumber, billNumberLabel } from '../../../utils/orderNumber';
 import { useEtimsBillPrint } from '../../../hooks/useEtimsBillPrint';
 import { cleanKraPin, isKraPin, kraPinLocked, kraPinLockReason, KRA_PIN_HINT } from '../../../utils/kraPin';
+import { cleanPaymentReference, isMpesaMethod, mpesaRefOf } from '../../../utils/paymentReference';
 import { getCartSubtotal } from '../../../utils/billingPrice';
 import { lineTaxFlags, savedLineBasePrice } from '../../../utils/taxEngine';
 import { etimsActiveFor } from '../../../lib/etimsDecision';
@@ -334,6 +335,7 @@ const OrderHistory = () => {
   const [billingModalOrder, setBillingModalOrder] = useState(null);
   const [billingModalCart, setBillingModalCart] = useState([]);
   const [billingModalPaymentMethod, setBillingModalPaymentMethod] = useState('cash');
+  const [billingModalPaymentReference, setBillingModalPaymentReference] = useState(''); // M-Pesa transaction code
   const [billingModalProcessing, setBillingModalProcessing] = useState(false);
   const [billingOrderSuccess, setBillingOrderSuccess] = useState(null);
   const [billingCustomerName, setBillingCustomerName] = useState('');
@@ -1544,6 +1546,7 @@ const OrderHistory = () => {
     // Bill under the ORDER's pricing rule (its lines were priced with it).
     setActivePricingRuleId(order.pricingRuleId || null);
     setBillingModalPaymentMethod(order.paymentMethod || 'cash');
+    setBillingModalPaymentReference(order.paymentReference || '');
     setBillingCustomerName(order.customerInfo?.name || '');
     setBillingCustomerMobile(order.customerInfo?.phone || '');
     setBillingTableNumber(order.tableNumber || '');
@@ -1597,6 +1600,9 @@ const OrderHistory = () => {
         status: 'completed',
         paymentStatus: isFullDue ? 'due' : (isPartialPayment ? 'partial' : 'paid'),
         paymentMethod: splitPayments ? 'split' : billingModalPaymentMethod,
+        // M-Pesa transaction code — only when an M-Pesa method is chosen and a code was typed
+        ...(!splitPayments && billingModalPaymentReference && isMpesaMethod(billingModalPaymentMethod, (restaurant?.posSettings?.paymentMethods || []).find(m => m?.id === billingModalPaymentMethod)?.label)
+          ? { paymentReference: billingModalPaymentReference } : {}),
         completedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         ...(taxBreakdown.length > 0 && {
@@ -1828,6 +1834,7 @@ const OrderHistory = () => {
       customerName: order.customerInfo?.name || order.customerDisplay?.name || '',
       customerPhone: order.customerInfo?.phone || order.customerDisplay?.phone || '',
       customerTin: order.customerTin || '',
+      paymentReference: order.paymentReference || '',
     });
     setEditCompletedHistory(order.editHistory || []);
     // Also fetch latest edit history from server
@@ -1865,6 +1872,9 @@ const OrderHistory = () => {
         if (newPin && !isKraPin(newPin)) { alert(KRA_PIN_HINT); return; }
         payload.customerTin = newPin;
       }
+      // M-Pesa transaction code — sent only when changed
+      const newRef = editCompletedForm.paymentReference || '';
+      if (newRef !== (editCompletedOrder.paymentReference || '')) payload.paymentReference = newRef || null;
 
       // Only send split payments if method is/was split
       if (isSplit || origMethod === 'split') {
@@ -2092,6 +2102,7 @@ const OrderHistory = () => {
       roomNumber: order.roomNumber || order.customerDisplay?.roomNumber || order.customerInfo?.roomNumber || '',
       customerName: order.customerDisplay?.name || order.customerInfo?.name || '',
       customerTin: order.customerTin || null,
+      paymentReference: order.paymentReference || null, // M-Pesa transaction code → printed on the bill
       customerPhone: order.customerDisplay?.phone || order.customerInfo?.phone || '',
       waiterName: order.waiterName || '',
       cashierName: order.cashierName || '',
@@ -3055,7 +3066,7 @@ const OrderHistory = () => {
               <div className="px-4 py-3">
                 <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-1">{t('common.category')}</div>
                 <div className="text-sm font-semibold text-gray-900 capitalize">{order.orderType?.replace('-', ' ') || t('orderHistory.type.dineIn')}</div>
-                <div className="text-xs text-gray-400 capitalize">{paymentDisplayLabel(order, t('orderHistory.unpaid'))}</div>
+                <div className="text-xs text-gray-400 capitalize">{paymentDisplayLabel(order, t('orderHistory.unpaid'))}{mpesaRefOf(order) && <span className="normal-case font-mono"> · {mpesaRefOf(order)}</span>}</div>
               </div>
               <div className="px-4 py-3" style={{ position: 'relative' }}>
                 <div className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-1">Assigned Staff</div>
@@ -4624,6 +4635,7 @@ const OrderHistory = () => {
                             {/* Payment */}
                             <td className="px-3 py-2.5">
                               <span className="text-xs text-gray-600 capitalize">{paymentDisplayLabel(order, t('orderHistory.cash'))}</span>
+                              {mpesaRefOf(order) && <div className="text-[10px] text-green-700 font-mono" title="M-Pesa transaction ID">{mpesaRefOf(order)}</div>}
                               {order.outstandingAmount > 0 && (
                                 <div className="mt-0.5">
                                   <span className="text-[9px] font-semibold text-white bg-red-500 px-1.5 py-0.5 rounded-full">{t('orderHistory.partial')}</span>
@@ -5037,7 +5049,7 @@ const OrderHistory = () => {
                           </div>
                           <div className="text-right flex-shrink-0">
                             <span className={`${isMobile ? 'text-[15px]' : 'text-xl'} font-bold text-gray-900`}>{formatCurrency(breakdown.total)}</span>
-                            <span className={`${isMobile ? 'text-[9px]' : 'text-[11px]'} text-gray-400 ml-1`}>{paymentDisplayLabel(order, t('orderHistory.cash'))}</span>
+                            <span className={`${isMobile ? 'text-[9px]' : 'text-[11px]'} text-gray-400 ml-1`}>{paymentDisplayLabel(order, t('orderHistory.cash'))}{mpesaRefOf(order) && <span className="font-mono"> · {mpesaRefOf(order)}</span>}</span>
                           </div>
                         </div>
 
@@ -5629,6 +5641,8 @@ const OrderHistory = () => {
                     setOrderType={() => {}}
                     paymentMethod={billingModalPaymentMethod}
                     setPaymentMethod={setBillingModalPaymentMethod}
+                    paymentReference={billingModalPaymentReference}
+                    onPaymentReferenceChange={setBillingModalPaymentReference}
                     onClearCart={() => {}}
                     onProcessOrder={handleBillingProcessOrder}
                     onSaveOrder={() => {}}
@@ -6277,7 +6291,14 @@ const OrderHistory = () => {
                 <div className="space-y-3">
                   <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block">Payment Method</label>
                   <div className="flex flex-wrap gap-2">
-                    {['cash', 'upi', 'card', 'online', 'other', 'split'].map(m => (
+                    {(() => {
+                      // The restaurant's own methods (e.g. M-PESA in Kenya) when it has its own list — the same
+                      // buttons the POS shows — plus the bill's current method and Settlement. Otherwise as before.
+                      const own = Array.isArray(restaurant?.posSettings?.paymentMethods) ? posPaymentMethodOptions(restaurant.posSettings).map(o => o.id) : null;
+                      if (!own) return ['cash', 'upi', 'card', 'online', 'other', 'split'];
+                      const cur = editCompletedOrder?.paymentMethod;
+                      return [...own, ...(cur && cur !== 'split' && !own.includes(cur) ? [cur] : []), 'split'];
+                    })().map(m => (
                       <button
                         key={m}
                         type="button"
@@ -6295,10 +6316,22 @@ const OrderHistory = () => {
                             : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100'
                         }`}
                       >
-                        {m === 'split' ? 'Settlement' : m}
+                        {m === 'split' ? 'Settlement' : (Array.isArray(restaurant?.posSettings?.paymentMethods) ? paymentMethodLabel(m, posPaymentMethodOptions(restaurant.posSettings)) : m)}
                       </button>
                     ))}
                   </div>
+
+                  {/* M-Pesa transaction code — add or fix it on a closed bill */}
+                  {isMpesaMethod(editCompletedForm.paymentMethod, (restaurant?.posSettings?.paymentMethods || []).find(x => x?.id === editCompletedForm.paymentMethod)?.label) && (
+                    <input
+                      type="text"
+                      data-testid="edit-mpesa-ref"
+                      placeholder="M-Pesa Transaction ID (e.g. SL45HX2K9P)"
+                      value={editCompletedForm.paymentReference || ''}
+                      onChange={(e) => setEditCompletedForm(f => ({ ...f, paymentReference: cleanPaymentReference(e.target.value) }))}
+                      className="w-full px-3 py-2 text-sm border border-green-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-200 tracking-wide"
+                    />
+                  )}
 
                   {/* Split Payment Editor */}
                   {editCompletedForm.paymentMethod === 'split' && (
@@ -8121,6 +8154,7 @@ const InvoiceModal = ({ order, restaurant, onClose, onDownloadPDF, calculateOrde
                     {order.orderType && <p>{t('orderHistory.typeLabel')} <span className="capitalize">{order.orderType.replace('-', ' ')}</span></p>}
                     {order.subRestaurantName && <p>Outlet: <span className="font-semibold">{order.subRestaurantName}</span></p>}
                     {order.paymentMethod && <p>{t('orderHistory.paymentLabel')} <span className="capitalize">{paymentDisplayLabel(order)}</span></p>}
+                    {mpesaRefOf(order) && <p>M-Pesa Transaction ID: <span className="font-mono">{mpesaRefOf(order)}</span></p>}
                   </div>
                 </div>
               </div>

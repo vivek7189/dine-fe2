@@ -86,6 +86,7 @@ import { useLoading } from '../../../contexts/LoadingContext';
 // IntelligentChatbot and RAGInitializer are dynamically imported above
 import { getCachedDashboardData, setCachedDashboardData, getCachedTablesData, setCachedTablesData } from '../../../utils/dashboardCache';
 import { getOrderItemKey, getOrderItemBaseKey, sanitizeSeat, seatLabel } from '../../../utils/orderItemKey';
+import { isMpesaMethod } from '../../../utils/paymentReference';
 import { orderItemsSignature, isOrderChangedError, cartAdditionsSince, addLinesToCart } from '../../../utils/orderSignature';
 import { orderDisplayNumber } from '../../../utils/orderNumber';
 import { buildCategoryIndex, resolveCategoryPath, isAncestorOrSelf } from '../../../utils/categoryTree';
@@ -257,6 +258,14 @@ function RestaurantPOSContent() {
   // KRA PIN box follows the open order: opening another order shows THAT order's PIN, so a PIN typed
   // for one table can never be billed onto the next (keyed on the id → refreshes keep what is typed).
   useEffect(() => { setCustomerTin(currentOrder?.customerTin || ''); }, [currentOrder?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // M-Pesa transaction code typed at billing — follows the open order the same way as the KRA PIN.
+  const [paymentReference, setPaymentReference] = useState('');
+  useEffect(() => { setPaymentReference(currentOrder?.paymentReference || ''); }, [currentOrder?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sent only when an M-Pesa method is chosen and a code was typed.
+  const paymentReferenceToSend = () => {
+    const label = (selectedRestaurant?.posSettings?.paymentMethods || []).find(m => m?.id === paymentMethod)?.label;
+    return (paymentReference && isMpesaMethod(paymentMethod, label)) ? paymentReference : null;
+  };
   const [orderSearchLoading, setOrderSearchLoading] = useState(false); // Loading state for order search
   const [taxSettings, setTaxSettings] = useState(null); // Tax settings for the restaurant
 
@@ -2277,7 +2286,7 @@ function RestaurantPOSContent() {
         setActiveSavedOrderId(null);
         setSelectedChair(null); // fresh order for a table → start on "Full Table"; waiter picks the chair
         setCustomerName(''); setAssignedStaff(null);
-        setCustomerMobile(''); setCustomerTin('');
+        setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
         setCustomerData(null);
         setOrderSuccess(null);
         setOrderComplete(false);
@@ -2886,7 +2895,7 @@ function RestaurantPOSContent() {
       setActiveSeat(null);
       setSelectedChair(null);
       setCustomerName(''); setAssignedStaff(null);
-      setCustomerMobile(''); setCustomerTin('');
+      setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
       setCustomerData(null);
       setTableNumber('');
       setManualTableNumber('');
@@ -3463,7 +3472,7 @@ function RestaurantPOSContent() {
     setCart([]);
     setTableNumber('');
     setCustomerName(''); setAssignedStaff(null);
-    setCustomerMobile(''); setCustomerTin('');
+    setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
     setCustomerData(null);
     setOrderLookup('');
     setCurrentOrder(null);
@@ -4369,7 +4378,9 @@ function RestaurantPOSContent() {
           customerId: customerData?.id || null,
           assignedStaff: assignedStaff || null,
           // KRA PIN typed in the billing box (Kenya eTIMS) — only when typed, so a saved one is never cleared
-          ...(customerTin ? { customerTin } : {})
+          ...(customerTin ? { customerTin } : {}),
+          // M-Pesa transaction code — only when typed, so a saved one is never cleared
+          ...(paymentReferenceToSend() ? { paymentReference: paymentReferenceToSend() } : {})
         };
 
         // If split payment, override payment method
@@ -4440,7 +4451,7 @@ function RestaurantPOSContent() {
                 setCart([]);
                 setTableNumber('');
                 setCustomerName(''); setAssignedStaff(null);
-                setCustomerMobile(''); setCustomerTin('');
+                setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
                 setCustomerData(null);
                 localStorage.removeItem('dine_cart');
                 if (typeof window !== 'undefined') {
@@ -4533,7 +4544,7 @@ function RestaurantPOSContent() {
               setCart([]);
               setTableNumber('');
               setCustomerName(''); setAssignedStaff(null);
-              setCustomerMobile(''); setCustomerTin('');
+              setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
               setCustomerData(null);
               setManualTableNumber('');
               setManualRoomNumber('');
@@ -4608,6 +4619,7 @@ function RestaurantPOSContent() {
             floorName: selectedTable?.floor || null
         },
         customerTin: customerTin || null, // #20 KRA PIN for eTIMS fiscal receipt (not CRM)
+        paymentReference: paymentReferenceToSend(), // M-Pesa transaction code
         customerId: customerData?.id || null,
         assignedStaff: assignedStaff || null,
         // Tax information from OrderSummary
@@ -4735,7 +4747,7 @@ function RestaurantPOSContent() {
                 setCart([]);
                 setTableNumber('');
                 setCustomerName(''); setAssignedStaff(null);
-                setCustomerMobile(''); setCustomerTin('');
+                setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
                 setCustomerData(null);
                 localStorage.removeItem('dine_cart');
                 if (typeof window !== 'undefined') {
@@ -4887,7 +4899,7 @@ function RestaurantPOSContent() {
           setCart([]);
           setTableNumber('');
           setCustomerName(''); setAssignedStaff(null);
-          setCustomerMobile(''); setCustomerTin('');
+          setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
           setCustomerData(null);
           setManualTableNumber('');
           setManualRoomNumber('');
@@ -5238,7 +5250,7 @@ function RestaurantPOSContent() {
         setManualTableNumber('');
         setManualRoomNumber('');
         setCustomerName(''); setAssignedStaff(null);
-        setCustomerMobile(''); setCustomerTin('');
+        setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
       }
 
       setNotification({
@@ -5343,7 +5355,7 @@ function RestaurantPOSContent() {
           setManualTableNumber('');
           setManualRoomNumber('');
           setCustomerName(''); setAssignedStaff(null);
-          setCustomerMobile(''); setCustomerTin('');
+          setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
           setCurrentOrder(null);
           setActiveSavedOrderId(null);
           localStorage.removeItem('dine_cart');
@@ -5375,7 +5387,7 @@ function RestaurantPOSContent() {
         setManualTableNumber('');
         setManualRoomNumber('');
         setCustomerName(''); setAssignedStaff(null);
-        setCustomerMobile(''); setCustomerTin('');
+        setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
         setCurrentOrder(null);
         setActiveSavedOrderId(null);
         localStorage.removeItem('dine_cart');
@@ -5404,7 +5416,7 @@ function RestaurantPOSContent() {
         setManualTableNumber('');
         setManualRoomNumber('');
         setCustomerName(''); setAssignedStaff(null);
-        setCustomerMobile(''); setCustomerTin('');
+        setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
         setCurrentOrder(null);
         setActiveSavedOrderId(null);
         localStorage.removeItem('dine_cart');
@@ -5572,7 +5584,7 @@ function RestaurantPOSContent() {
             setCart([]);
             setTableNumber('');
             setCustomerName(''); setAssignedStaff(null);
-            setCustomerMobile(''); setCustomerTin('');
+            setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
             setCustomerData(null);
             localStorage.removeItem('dine_cart');
             if (typeof window !== 'undefined') {
@@ -5929,7 +5941,7 @@ function RestaurantPOSContent() {
               setCart([]);
               setTableNumber('');
               setCustomerName(''); setAssignedStaff(null);
-              setCustomerMobile(''); setCustomerTin('');
+              setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
               setCustomerData(null);
               setManualTableNumber('');
               setManualRoomNumber('');
@@ -5944,7 +5956,7 @@ function RestaurantPOSContent() {
                 setCart([]);
                 setTableNumber('');
                 setCustomerName(''); setAssignedStaff(null);
-                setCustomerMobile(''); setCustomerTin('');
+                setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
                 setCustomerData(null);
                 setManualTableNumber('');
                 setManualRoomNumber('');
@@ -6005,6 +6017,7 @@ function RestaurantPOSContent() {
             floorName: selectedTable?.floor || null
           },
           customerTin: customerTin || null, // #20 KRA PIN for eTIMS fiscal receipt (not CRM)
+          paymentReference: paymentReferenceToSend(), // M-Pesa transaction code
           customerId: customerData?.id || null,
           assignedStaff: assignedStaff || null,
           orderType,
@@ -6319,7 +6332,7 @@ function RestaurantPOSContent() {
                 }
                 setTableNumber('');
                 setCustomerName(''); setAssignedStaff(null);
-                setCustomerMobile(''); setCustomerTin('');
+                setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
                 setCustomerData(null);
                 setManualTableNumber('');
                 setManualRoomNumber('');
@@ -6335,7 +6348,7 @@ function RestaurantPOSContent() {
                   setViewMode('tables');
                   setTableNumber('');
                   setCustomerName(''); setAssignedStaff(null);
-                  setCustomerMobile(''); setCustomerTin('');
+                  setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
                   setCustomerData(null);
                   setManualTableNumber('');
                   setManualRoomNumber('');
@@ -6523,7 +6536,7 @@ function RestaurantPOSContent() {
     setCurrentOrder(null);
     setActiveSavedOrderId(null);
     setCustomerName(''); setAssignedStaff(null);
-    setCustomerMobile(''); setCustomerTin('');
+    setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
     setCustomerData(null);
     setManualTableNumber('');
     setManualRoomNumber('');
@@ -6563,7 +6576,7 @@ function RestaurantPOSContent() {
       setActiveSavedOrderId(null);
       setTableNumber('');
       setCustomerName(''); setAssignedStaff(null);
-      setCustomerMobile(''); setCustomerTin('');
+      setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
       setCustomerData(null);
       setManualTableNumber('');
       setManualRoomNumber('');
@@ -9531,6 +9544,8 @@ function RestaurantPOSContent() {
                 onCustomerMobileChange={setCustomerMobile}
                 customerTin={customerTin}
                 onCustomerTinChange={setCustomerTin}
+                paymentReference={paymentReference}
+                onPaymentReferenceChange={setPaymentReference}
                 etimsEnabled={!!selectedRestaurant?.etimsConfig?.enabled}
                 inRoomDiningEnabled={inRoomDiningEnabled}
                 locationType={locationType}
@@ -9606,7 +9621,7 @@ function RestaurantPOSContent() {
                   setCurrentOrder(null);
                   setOrderLookup('');
                   setCustomerName(''); setAssignedStaff(null);
-                  setCustomerMobile(''); setCustomerTin('');
+                  setCustomerMobile(''); setCustomerTin(''); setPaymentReference('');
                   setOrderType('dine-in');
                   setPaymentMethod('cash');
                   setOrderSuccess(null);
@@ -9757,6 +9772,8 @@ function RestaurantPOSContent() {
             onCustomerMobileChange={setCustomerMobile}
             customerTin={customerTin}
             onCustomerTinChange={setCustomerTin}
+            paymentReference={paymentReference}
+            onPaymentReferenceChange={setPaymentReference}
             etimsEnabled={!!selectedRestaurant?.etimsConfig?.enabled}
             inRoomDiningEnabled={inRoomDiningEnabled}
             locationType={locationType}
@@ -9875,6 +9892,8 @@ function RestaurantPOSContent() {
                     onCustomerMobileChange={setCustomerMobile}
                     customerTin={customerTin}
                     onCustomerTinChange={setCustomerTin}
+                    paymentReference={paymentReference}
+                    onPaymentReferenceChange={setPaymentReference}
                     etimsEnabled={!!selectedRestaurant?.etimsConfig?.enabled}
                     inRoomDiningEnabled={inRoomDiningEnabled}
                     locationType={locationType}
