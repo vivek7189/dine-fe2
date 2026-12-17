@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import apiClient from '../../../../lib/api';
 import { toJsDate } from '../../../../utils/dateParse';
-import { FaPlus, FaEnvelope, FaMicrophone, FaStop, FaCheck, FaTimes, FaArrowRight, FaTruck, FaFileInvoice, FaExchangeAlt, FaUndoAlt, FaClipboardCheck, FaBoxes, FaWarehouse, FaIndustry, FaSpinner, FaEdit, FaBook, FaMoneyBillWave } from 'react-icons/fa';
+import { FaPlus, FaEnvelope, FaMicrophone, FaStop, FaCheck, FaTimes, FaArrowRight, FaTruck, FaFileInvoice, FaExchangeAlt, FaUndoAlt, FaClipboardCheck, FaBoxes, FaWarehouse, FaIndustry, FaSpinner, FaEdit, FaBook, FaMoneyBillWave, FaPrint } from 'react-icons/fa';
 import { fmtQty } from '../utils/formatQty';
 import SupplierPayModal from '../../../../components/suppliers/SupplierPayModal';
 import SupplierLedgerModal from '../../../../components/suppliers/SupplierLedgerModal';
@@ -152,6 +152,49 @@ export default function ProcurementTab({
   const [invoiceView, setInvoiceView] = useState(null); // supplier invoice open in the detail view
   const findPO = (id) => purchaseOrders.find(p => (p.id || p._id) === id) || null;
   const supplierNameOf = (id) => suppliers.find(s => (s.id || s._id) === id)?.name || '';
+
+  // Printable purchase order → the browser's print dialog ("Save as PDF" / "Microsoft Print to PDF").
+  // Same open-window-and-print approach as the supplier statement; works on web and desktop.
+  const printPurchaseOrder = (po) => {
+    const w = window.open('', '_blank', 'width=900,height=700');
+    if (!w) return;
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const sup = suppliers.find(s => (s.id || s._id) === po.supplierId) || {};
+    const supName = po.supplierName || sup.name || '';
+    const r = currentRestaurant || {};
+    const poNo = po.poNumber || po.id || po._id;
+    const items = Array.isArray(po.items) ? po.items : [];
+    const rows = items.map((it, i) => {
+      const qty = Number(it.quantity) || 0;
+      const price = Number(it.unitPrice) || 0;
+      const line = it.totalPrice != null ? Number(it.totalPrice) || 0 : qty * price;
+      const unit = it.purchaseUnit || it.unit || it.stockUnit || '';
+      return `<tr><td>${i + 1}</td><td>${esc(it.inventoryItemName || it.itemName || it.name || '')}</td><td class="n">${esc(fmtQty(qty))} ${esc(unit)}</td><td class="n">${esc(formatCurrency(price))}</td><td class="n">${esc(formatCurrency(line))}</td></tr>`;
+    }).join('');
+    const total = Number(po.totalAmount || po.total) || items.reduce((s, it) => s + (Number(it.totalPrice) || (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)), 0);
+    const expected = po.expectedDeliveryDate ? fmtDate(po.expectedDeliveryDate) : '';
+    const supLines = [sup.contactPerson, sup.phone, sup.email, sup.address].filter(Boolean).map(esc).join('<br>');
+    const restLines = [r.address, r.phone, r.gstin ? `GSTIN: ${r.gstin}` : ''].filter(Boolean).map(esc).join('<br>');
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Purchase Order ${esc(poNo)}</title><style>
+      body{font-family:system-ui,Arial,sans-serif;padding:28px;color:#111}h1{font-size:20px;margin:0 0 4px}
+      .top{display:flex;justify-content:space-between;gap:24px;margin-bottom:20px}.muted{color:#555;font-size:12px;line-height:1.5}
+      .box{display:flex;gap:24px;margin-bottom:18px}.box>div{flex:1;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;font-size:13px}
+      .lbl{font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+      table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #e5e7eb;padding:7px 8px;text-align:left}th{background:#f9fafb}
+      .n{text-align:right;white-space:nowrap}.tot td{font-weight:700;border-bottom:none}.notes{margin-top:16px;font-size:13px}
+      .sign{margin-top:48px;display:flex;justify-content:space-between;font-size:12px;color:#555}.sign div{border-top:1px solid #999;padding-top:4px;width:200px;text-align:center}
+      @media print{body{padding:0}}</style></head><body>
+      <div class="top"><div><h1>${esc(r.name || '')}</h1><div class="muted">${restLines}</div></div>
+      <div style="text-align:right"><h1>PURCHASE ORDER</h1><div class="muted">PO #: <b>${esc(poNo)}</b><br>Date: ${esc(fmtDate(po.createdAt || po.date))}${expected ? `<br>Expected delivery: ${esc(expected)}` : ''}<br>Status: ${esc(String(po.status || '').replace(/_/g, ' '))}</div></div></div>
+      <div class="box"><div><div class="lbl">Supplier</div><b>${esc(supName || '-')}</b>${supLines ? `<div class="muted">${supLines}</div>` : ''}</div>
+      <div><div class="lbl">Deliver to</div><b>${esc(r.name || '')}</b>${r.address ? `<div class="muted">${esc(r.address)}</div>` : ''}</div></div>
+      <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">Amount</th></tr></thead><tbody>${rows}
+      <tr class="tot"><td></td><td></td><td></td><td class="n">Total</td><td class="n">${esc(formatCurrency(total))}</td></tr></tbody></table>
+      ${po.notes ? `<div class="notes"><b>Notes:</b> ${esc(po.notes)}</div>` : ''}
+      <div class="sign"><div>Prepared by</div><div>Authorised signature</div></div>
+      <script>window.onload=function(){window.print()}</script></body></html>`);
+    w.document.close();
+  };
 
   // Detect org membership from currentRestaurant
   useEffect(() => {
@@ -468,11 +511,11 @@ export default function ProcurementTab({
               {purchaseOrders.map(po => (
                 <tr key={po.id || po._id}>
                   <td style={{ ...td, fontWeight: 600 }}>{po.poNumber || po.id || po._id}</td>
-                  <td style={td}>{po.supplierName || po.supplier || '-'}</td>
+                  <td style={td}>{po.supplierName || supplierNameOf(po.supplierId) || '-'}</td>
                   <td style={td}>{po.items?.length || 0}</td>
                   <td style={td}>{formatCurrency(po.totalAmount || po.total || 0)}</td>
                   <td style={td}>{statusBadge(po.status, getOrderStatusColor)}</td>
-                  <td style={td}>{fmtDate(po.date)}</td>
+                  <td style={td}>{fmtDate(po.createdAt || po.date)}</td>
                   <td style={td}>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       {statusActions(po).map((a, i) => (
@@ -490,7 +533,10 @@ export default function ProcurementTab({
                           <FaClipboardCheck size={10} /> Received
                         </button>
                       )}
-                      <button style={btnSmall('#ede9fe', '#5b21b6')} onClick={() => handleEmailPurchaseOrder(po)}>
+                      <button data-testid="po-print" style={btnSmall('#f3f4f6', '#374151')} onClick={() => printPurchaseOrder(po)} title="Print or save as PDF">
+                        <FaPrint size={10} /> PDF
+                      </button>
+                      <button style={btnSmall('#ede9fe', '#5b21b6')} onClick={() => handleEmailPurchaseOrder(po)} title="Email to supplier">
                         <FaEnvelope size={10} />
                       </button>
                     </div>
