@@ -35,6 +35,7 @@ import {
   LuPrinter,
 } from 'react-icons/lu';
 import { fmtTime, fmtDate, fmtDateTime } from '../../../lib/restaurantTime';
+import { toJsDate } from '@/utils/dateParse';
 
 // ── Styles ──────────────────────────────────────────────────────────────────
 
@@ -191,6 +192,22 @@ export default function RegisterPage() {
       return r.posSettings || {};
     } catch { return {}; }
   }, []);
+  // Cash expenses / supplier payments take money out of the open register (posSettings.registerAutoCashOut).
+  const [autoCashOut, setAutoCashOut] = useState(() => posSettings.registerAutoCashOut === true);
+  const [savingAutoCash, setSavingAutoCash] = useState(false);
+  const canManageSettings = useMemo(() => {
+    try {
+      const u = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('user') || '{}') : {};
+      return ['owner', 'admin'].includes(String(u.role || '').toLowerCase());
+    } catch { return false; }
+  }, []);
+  // Tile names from the restaurant's own payment methods (M-PESA, GLOVO …): no UPI tile when it does not
+  // take UPI; "Other" says which methods it holds.
+  const ownMethods = Array.isArray(posSettings.paymentMethods) ? posSettings.paymentMethods.filter(m => m && m.enabled !== false) : null;
+  const showUpiTile = !ownMethods || ownMethods.some(m => String(m.id).toLowerCase() === 'upi');
+  const otherMethodNames = ownMethods
+    ? ownMethods.filter(m => !['cash', 'card', 'upi', 'credit_card', 'debit_card', 'razorpay'].includes(String(m.id).toLowerCase())).map(m => m.label || m.id)
+    : [];
   const restaurantName = useMemo(() => {
     try {
       const r = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('selectedRestaurant') || '{}') : {};
@@ -263,11 +280,43 @@ export default function RegisterPage() {
     }
   }, [register, fetchPaymentSummary]);
 
+  // While the register is open, keep sales and cash movements current (new bills, automatic Cash Outs)
+  // — quietly, every minute.
+  const registerOpen = !!(register && register.status === 'open');
+  useEffect(() => {
+    if (!registerOpen || !restaurantId) return;
+    const t = setInterval(async () => {
+      try {
+        const res = await apiClient.getCurrentRegister(restaurantId);
+        if (res && res.register) setRegister(res.register);
+        else fetchPaymentSummary();
+      } catch (_) { /* next minute */ }
+    }, 60000);
+    return () => clearInterval(t);
+  }, [registerOpen, restaurantId, fetchPaymentSummary]);
+
+  const saveAutoCashOut = async (on) => {
+    setSavingAutoCash(true);
+    try {
+      await apiClient.updateRestaurant(restaurantId, { posSettingsPatch: { registerAutoCashOut: on ? true : null } });
+      setAutoCashOut(on);
+      try {
+        const r = JSON.parse(localStorage.getItem('selectedRestaurant') || '{}');
+        if (r && r.id === restaurantId) { r.posSettings = { ...(r.posSettings || {}), registerAutoCashOut: on ? true : null }; localStorage.setItem('selectedRestaurant', JSON.stringify(r)); }
+      } catch (_) {}
+      setSuccess(on ? 'Cash expenses and supplier payments will now come out of the drawer' : 'Automatic Cash Out turned off');
+    } catch (e) {
+      setError(/denied|403/i.test(e?.message || '') ? 'Only the owner can change this.' : (e?.message || 'Could not save'));
+    }
+    setSavingAutoCash(false);
+  };
+
   // ── Duration timer ──────────────────────────────────────────────────────
 
   useEffect(() => {
     if (register && register.status === 'open') {
-      const start = new Date(register.openedAt).getTime();
+      // openedAt may arrive as a server timestamp ({_seconds}) — new Date(obj) is NaN ("NaNh NaNm").
+      const start = (toJsDate(register.openedAt) || new Date()).getTime();
       const tick = () => setElapsed(Math.floor((Date.now() - start) / 1000));
       tick();
       intervalRef.current = setInterval(tick, 1000);
@@ -459,7 +508,10 @@ export default function RegisterPage() {
   const cashOut = register ? (register.cashOut || 0) : 0;
   const cashDrops = register ? (register.cashDrops || 0) : 0;
   const openCash = register ? (register.openingCash || 0) : 0;
-  const expectedCash = openCash + cashIn - cashOut;
+  // Same as closing / the X-report: opening + cash sales + cash in − cash out (cash drops are inside
+  // cash out). Cash sales come from the live payment summary; before it loads they count as 0.
+  const liveCashSales = Number(livePaymentSummary?.cashSales) || 0;
+  const expectedCash = openCash + liveCashSales + cashIn - cashOut;
 
   const transactions = register?.transactions || [];
 
@@ -876,6 +928,7 @@ export default function RegisterPage() {
                     color="#2563eb"
                     bg="#eff6ff"
                   />
+                  {showUpiTile && (
                   <PaymentMethodCard
                     icon={<LuWallet size={18} />}
                     label="UPI Sales"
@@ -883,6 +936,7 @@ export default function RegisterPage() {
                     color="#7c3aed"
                     bg="#f5f3ff"
                   />
+                  )}
                   <PaymentMethodCard
                     icon={<LuReceipt size={18} />}
                     label="Aggregator"
@@ -892,7 +946,7 @@ export default function RegisterPage() {
                   />
                   <PaymentMethodCard
                     icon={<LuHandCoins size={18} />}
-                    label="Other Sales"
+                    label={otherMethodNames.length ? `Other (${otherMethodNames.join(', ')})` : 'Other Sales'}
                     value={formatCurrency(livePaymentSummary.otherSales || 0)}
                     color="#64748b"
                     bg="#f8fafc"
@@ -915,6 +969,23 @@ export default function RegisterPage() {
             <h3 style={{ fontSize: '16px', fontWeight: '700', color: '#0f172a', margin: '0 0 16px' }}>
               Cash Movements
             </h3>
+
+            {/* Automatic Cash Out for cash expenses / supplier payments (owner / admin can switch it) */}
+            {(canManageSettings || autoCashOut) && (
+              <label data-testid="auto-cash-out" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '10px 12px', marginBottom: '14px', borderRadius: '10px', background: autoCashOut ? '#f0fdf4' : '#f8fafc', border: `1px solid ${autoCashOut ? '#bbf7d0' : '#e2e8f0'}`, cursor: canManageSettings ? 'pointer' : 'default' }}>
+                <input
+                  type="checkbox"
+                  checked={autoCashOut}
+                  disabled={!canManageSettings || savingAutoCash}
+                  onChange={(e) => saveAutoCashOut(e.target.checked)}
+                  style={{ marginTop: '3px', width: '16px', height: '16px', accentColor: '#16a34a' }}
+                />
+                <span style={{ fontSize: '13px', color: '#334155', lineHeight: 1.45 }}>
+                  <b>Take cash payments out of the drawer automatically</b><br />
+                  An expense or supplier payment paid in <b>cash</b> while the register is open is added here as a Cash Out (and put back if it is deleted). Petty cash is not touched.
+                </span>
+              </label>
+            )}
 
             {/* Action Buttons - 3 buttons */}
             <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
