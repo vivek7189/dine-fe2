@@ -504,10 +504,11 @@ export default function RegisterPage() {
 
   // ── Computed values ─────────────────────────────────────────────────────
 
-  const cashIn = register ? (register.cashIn || 0) : 0;
-  const cashOut = register ? (register.cashOut || 0) : 0;
-  const cashDrops = register ? (register.cashDrops || 0) : 0;
-  const openCash = register ? (register.openingCash || 0) : 0;
+  // Numbers always (a value stored as "1000" must never be glued: "1000" + 0 → "10000").
+  const cashIn = register ? (Number(register.cashIn) || 0) : 0;
+  const cashOut = register ? (Number(register.cashOut) || 0) : 0;
+  const cashDrops = register ? (Number(register.cashDrops) || 0) : 0;
+  const openCash = register ? (Number(register.openingCash) || 0) : 0;
   // Same as closing / the X-report: opening + cash sales + cash in − cash out (cash drops are inside
   // cash out). Cash sales come from the live payment summary; before it loads they count as 0.
   const liveCashSales = Number(livePaymentSummary?.cashSales) || 0;
