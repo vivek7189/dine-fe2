@@ -3,6 +3,8 @@
 // Stock count (stock take). Staff count what is physically on the shelf; an owner / manager reviews
 // the differences and posts them. Posting corrects stock by the difference (never overwrites), and
 // the Variance report uses these counts to show shrinkage.
+// Usage by count (posSettings.inventoryUsageByCount, off by default): a Closing count records the drop
+// on items no recipe takes off as USED (food cost); an Opening count sets the starting stock.
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { FaClipboardCheck, FaPlus, FaArrowLeft, FaCheck, FaTimes, FaSearch, FaSpinner, FaCheckCircle } from 'react-icons/fa';
 import apiClient from '../../../../lib/api';
@@ -31,6 +33,15 @@ const Badge = ({ status }) => {
 };
 const fmtDate = (v) => { const d = toJsDate(v); return d ? d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'; };
 const isCounted = (l) => l.countedQty !== null && l.countedQty !== undefined;
+const PURPOSE = {
+  closing: { label: 'Closing stock', bg: '#ede9fe', color: '#5b21b6', hint: 'What is left at the end of the day / week. For items not in any recipe, the drop is recorded as USED — it counts as food cost.' },
+  opening: { label: 'Opening stock', bg: '#e0f2fe', color: '#075985', hint: 'First count: sets the starting stock. Not counted as used or as a loss.' },
+  check: { label: 'Stock check', bg: '#f3f4f6', color: '#374151', hint: 'Differences are shown as loss / gain in the Variance tab.' },
+};
+const PurposeTag = ({ purpose }) => {
+  const p = PURPOSE[purpose]; if (!p) return null;
+  return <span style={{ display: 'inline-block', padding: '2px 9px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: p.bg, color: p.color, marginRight: '6px' }}>{p.label}</span>;
+};
 const diffOf = (l) => (isCounted(l) ? Math.round((l.countedQty - (l.systemAtCount ?? 0)) * 10000) / 10000 : null);
 
 export default function StockCountTab({ currentRestaurant, inventoryItems = [], isMobile, formatCurrency, onPosted }) {
@@ -52,6 +63,10 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
   const [drafts, setDrafts] = useState({}); // itemId → text being typed
   const [saving, setSaving] = useState({}); // itemId → 'saving' | 'saved' | 'error'
   const [confirmPost, setConfirmPost] = useState(false);
+  const [usageByCount, setUsageByCount] = useState(false);
+  const [savingUsage, setSavingUsage] = useState(false);
+  const [purpose, setPurpose] = useState('closing');
+  const [onlyNoRecipe, setOnlyNoRecipe] = useState(true);
   const savedTimers = useRef({});
 
   const categories = useMemo(() => [...new Set(inventoryItems.map(i => (i.category || '').trim()).filter(Boolean))].sort(), [inventoryItems]);
@@ -62,7 +77,7 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
     setLoading(true); setError('');
     try {
       const r = await apiClient.getStockCounts(rid);
-      setCounts(r.counts || []); setCanApprove(!!r.canApprove);
+      setCounts(r.counts || []); setCanApprove(!!r.canApprove); setUsageByCount(!!r.usageByCount);
     } catch (e) { setError(e.message || 'Failed to load stock counts'); }
     finally { setLoading(false); }
   }, [rid]);
@@ -72,7 +87,7 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
     setOpenId(id); setCount(null); setDrafts({}); setSaving({}); setError(''); setSearch(''); setFilter('all');
     try {
       const r = await apiClient.getStockCount(rid, id);
-      setCount(r.count); setCanApprove(!!r.canApprove);
+      setCount(r.count); setCanApprove(!!r.canApprove); setUsageByCount(!!r.usageByCount);
     } catch (e) { setError(e.message || 'Failed to open count'); }
   }, [rid]);
 
@@ -87,12 +102,32 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
         name: name.trim(),
         ...(scopeType === 'category' ? { category: scopeValue } : {}),
         ...(scopeType === 'location' ? { location: scopeValue } : {}),
+        ...(usageByCount ? { purpose, onlyNoRecipe: purpose !== 'check' && onlyNoRecipe } : {}),
       });
       setShowStart(false); setName(''); setScopeType('all'); setScopeValue('');
       loadList();
       setOpenId(r.count.id); setCount(r.count); setDrafts({}); setSaving({});
     } catch (e) { setError(e.message || 'Failed to start count'); }
     finally { setBusy(false); }
+  };
+
+  // Owner switch for usage by count (the restaurant PATCH is owner-only — staff logins get 403).
+  const saveUsageByCount = async (on) => {
+    if (!rid) return;
+    setSavingUsage(true); setError('');
+    try {
+      await apiClient.updateRestaurant(rid, { posSettingsPatch: { inventoryUsageByCount: on ? true : null } });
+      setUsageByCount(on);
+    } catch (e) {
+      setError(/denied|403/i.test(e?.message || '') ? 'Only the owner can change this.' : (e?.message || 'Could not save'));
+    }
+    setSavingUsage(false);
+  };
+  // First closing-style count → suggest Opening (today's system stock for these items is not real yet).
+  const hasStartCount = counts.some(c => c.status === 'posted' && (c.purpose === 'opening' || c.purpose === 'closing'));
+  const openStart = () => {
+    setShowStart(v => !v); setError('');
+    setPurpose(hasStartCount ? 'closing' : 'opening'); setOnlyNoRecipe(true);
   };
 
   const editable = count && (count.status === 'draft' || (count.status === 'submitted' && canApprove));
@@ -173,7 +208,7 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ fontSize: '17px', fontWeight: 700, color: '#111827' }}>{count.name}</div>
-                  <div style={{ fontSize: '12.5px', color: '#6b7280', marginTop: '2px' }}>{count.scope} · started {fmtDate(count.createdAt)}</div>
+                  <div style={{ fontSize: '12.5px', color: '#6b7280', marginTop: '2px' }}><PurposeTag purpose={count.purpose} />{count.scope} · started {fmtDate(count.createdAt)}</div>
                 </div>
                 <Badge status={count.status} />
               </div>
@@ -191,6 +226,7 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
               {count.status === 'draft' && (
                 <div style={{ fontSize: '12.5px', color: '#475569', marginTop: '10px', lineHeight: 1.5 }}>
                   Type what is physically there, in the unit shown. Each number saves as soon as you leave the box. Leave items you didn&apos;t count empty — they won&apos;t change.
+                  {PURPOSE[count.purpose] && <> {PURPOSE[count.purpose].hint}</>}
                   {!canApprove && ' When you finish, press Submit so the owner / manager can approve it.'}
                 </div>
               )}
@@ -261,6 +297,7 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
                             <td style={{ ...td, color: '#6b7280' }}>{isCounted(l) ? `${fmtQty(l.systemAtCount)} ${l.unit}` : `${fmtQty(l.systemAtStart)} ${l.unit}`}</td>
                             <td style={{ ...td, fontWeight: 700, color: d == null || d === 0 ? '#9ca3af' : d < 0 ? '#dc2626' : '#059669' }}>
                               {d == null ? '—' : d === 0 ? 'matches' : `${d > 0 ? '+' : '−'}${fmtQty(Math.abs(d))} ${l.unit}`}
+                              {l.kind === 'usage' && <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 700, color: '#5b21b6' }}>used</span>}
                             </td>
                             <td style={{ ...td, color: val < 0 ? '#dc2626' : val > 0 ? '#059669' : '#9ca3af' }}>{val ? fmt(val) : '—'}</td>
                           </>
@@ -290,6 +327,8 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
               <div style={{ marginTop: '12px', padding: '12px 14px', borderRadius: '10px', background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: '13px', color: '#14532d' }}>
                 <div style={{ marginBottom: '8px' }}>
                   Stock will be corrected for <b>{s.itemsWithDifference}</b> item{s.itemsWithDifference === 1 ? '' : 's'} (total {fmt(s.differenceValue)}).
+                  {usageByCount && count.purpose === 'closing' && ' For items not in any recipe, the drop is recorded as used (food cost); for recipe items it stays a loss / gain.'}
+                  {usageByCount && count.purpose === 'opening' && ' This sets the starting stock — not counted as used or as a loss.'}
                   Items not counted stay as they are. Sales made after each item was counted are kept. This can&apos;t be undone.
                 </div>
                 <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
@@ -300,7 +339,9 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
             )}
             {count.status === 'posted' && (
               <div style={{ marginTop: '12px', fontSize: '12.5px', color: '#166534' }}>
-                Posted {fmtDate(count.postedAt)} — {count.itemsAdjusted || 0} item{count.itemsAdjusted === 1 ? '' : 's'} corrected. Differences now show in the Variance tab.
+                Posted {fmtDate(count.postedAt)} — {count.itemsAdjusted || 0} item{count.itemsAdjusted === 1 ? '' : 's'} corrected.
+                {count.itemsUsed ? ` ${count.itemsUsed} recorded as used (${fmt(count.usedValue)}) — in food cost / Books.` : ''}
+                {count.purpose === 'opening' ? ' Starting stock set.' : ' Differences now show in the Variance tab.'}
               </div>
             )}
           </div>
@@ -324,7 +365,7 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
               <div style={{ fontSize: '12.5px', color: '#6b7280' }}>Count what is really on the shelf and fix the numbers.</div>
             </div>
           </div>
-          <button style={btn('#059669', 'white')} onClick={() => { setShowStart(v => !v); setError(''); }}><FaPlus size={11} /> Start count</button>
+          <button style={btn('#059669', 'white')} onClick={openStart}><FaPlus size={11} /> Start count</button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: '10px', marginTop: '14px' }}>
           {[
@@ -339,8 +380,30 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
           ))}
         </div>
 
+        {canApprove && (
+          <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', marginTop: '12px', padding: '10px 12px', borderRadius: '10px', background: usageByCount ? '#f5f3ff' : '#f8fafc', border: `1px solid ${usageByCount ? '#ddd6fe' : '#eef2f7'}`, cursor: savingUsage ? 'wait' : 'pointer' }}>
+            <input type="checkbox" data-testid="usage-by-count" checked={usageByCount} disabled={savingUsage}
+              onChange={(e) => saveUsageByCount(e.target.checked)}
+              style={{ marginTop: '3px', width: '16px', height: '16px', accentColor: '#7c3aed' }} />
+            <span style={{ fontSize: '13px', color: '#334155', lineHeight: 1.45 }}>
+              <b>Work out usage from closing stock</b><br />
+              For raw materials that no recipe takes off (vegetables, leaves, spices…): count what is left, and the drop since the last count is recorded as <b>used</b> — opening + purchases − closing. It then counts in food cost and Books.
+            </span>
+          </label>
+        )}
+
         {showStart && (
           <div style={{ marginTop: '14px', padding: '14px', borderRadius: '12px', border: '1px solid #bbf7d0', background: '#f0fdf4', display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            {usageByCount && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569' }}>COUNT TYPE</label>
+                <select style={input} value={purpose} data-testid="count-purpose" onChange={e => setPurpose(e.target.value)}>
+                  <option value="closing">Closing stock (records used)</option>
+                  <option value="opening">Opening stock (first count)</option>
+                  <option value="check">Stock check (loss / gain)</option>
+                </select>
+              </div>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569' }}>WHAT TO COUNT</label>
               <select style={input} value={scopeType} onChange={e => { setScopeType(e.target.value); setScopeValue(''); }}>
@@ -363,6 +426,17 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
               <input style={input} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Month-end count" />
             </div>
             <button style={btn('#059669', 'white')} disabled={busy} onClick={startCount}>{busy ? 'Starting…' : 'Start'}</button>
+            {usageByCount && (
+              <div style={{ flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {purpose !== 'check' && (
+                  <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12.5px', color: '#334155', cursor: 'pointer' }}>
+                    <input type="checkbox" data-testid="only-no-recipe" checked={onlyNoRecipe} onChange={e => setOnlyNoRecipe(e.target.checked)} style={{ accentColor: '#059669' }} />
+                    Only items not in any recipe (sales don&apos;t take these off)
+                  </label>
+                )}
+                <div style={{ fontSize: '12px', color: '#64748b' }}>{PURPOSE[purpose].hint}{purpose === 'closing' && !hasStartCount ? ' Tip: do an Opening count first, so the first closing count doesn’t record all old stock as used today.' : ''}</div>
+              </div>
+            )}
           </div>
         )}
         {error && <div style={{ marginTop: '10px', fontSize: '13px', color: '#b91c1c' }}>{error}</div>}
@@ -383,7 +457,7 @@ export default function StockCountTab({ currentRestaurant, inventoryItems = [], 
               <tbody>
                 {counts.map(c => (
                   <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => openCount(c.id)}>
-                    <td style={td}><div style={{ fontWeight: 600 }}>{c.name}</div><div style={{ fontSize: '11.5px', color: '#9ca3af' }}>{c.scope}</div></td>
+                    <td style={td}><div style={{ fontWeight: 600 }}>{c.name}</div><div style={{ fontSize: '11.5px', color: '#9ca3af' }}><PurposeTag purpose={c.purpose} />{c.scope}</div></td>
                     <td style={td}>{fmtDate(c.createdAt)}</td>
                     <td style={td}>{c.summary?.countedItems || 0} / {c.summary?.totalItems || 0}</td>
                     <td style={td}><Badge status={c.status} /></td>
