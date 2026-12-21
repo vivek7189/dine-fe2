@@ -38,9 +38,14 @@ import {
   FaSortAmountUp,
   FaSearch,
   FaClock,
+  FaPrint,
 } from 'react-icons/fa';
 import { weekStartsOnMonday } from '../../../../lib/restaurantTime';
 import apiClient from '../../../../lib/api';
+import { summarizeEod, eodSlipSections, periodRange, fetchOrdersInRange } from '../../../../utils/eodReport';
+import { buildReportSlip } from '../../../../utils/printTemplates/report';
+import { printReport } from '../../../../utils/printReport';
+import { posPaymentMethodOptions, paymentMethodLabel } from '../../../../utils/paymentMethodOptions';
 
 // ============================================
 // HQ REPORTS TAB
@@ -2223,6 +2228,8 @@ export default function HQReportsTab({ orgData, outlets, formatCurrency, restaur
   const [summaries, setSummaries] = useState(null);
   const [showRestaurantPicker, setShowRestaurantPicker] = useState(false);
   const restaurantPickerRef = useRef(null);
+  const [eodBusy, setEodBusy] = useState(false);
+  const [eodMsg, setEodMsg] = useState(null);
 
   // Close restaurant picker on click outside
   useEffect(() => {
@@ -2502,6 +2509,41 @@ export default function HQReportsTab({ orgData, outlets, formatCurrency, restaur
   const handleDateChange = () => {
     if (activeReport) {
       loadReport(activeReport);
+    }
+  };
+
+  // End-of-day receipt for the dates shown (same slip as Sales Summary → Print EOD receipt): printed the
+  // way this device prints bills (desktop: bill printer; web: print dialog). Several restaurants → one
+  // slip over all their bills.
+  const handlePrintEod = async () => {
+    if (eodBusy || !startDate || !endDate) return;
+    const rids = (selectedRestaurants?.length ? selectedRestaurants : (allRestaurants || []).map(r => r.id)).filter(Boolean);
+    if (rids.length === 0 && restaurantData?.id) rids.push(restaurantData.id);
+    if (rids.length === 0) return;
+    setEodBusy(true); setEodMsg(null);
+    try {
+      const range = periodRange('custom', { customStart: startDate, customEnd: endDate, dayStartHour: apiClient.getBusinessDayStartHour() });
+      const orders = (await Promise.all(rids.map(rid => fetchOrdersInRange(apiClient, rid, range)))).flat();
+      const own = rids.length === 1 && restaurantData?.id === rids[0] ? restaurantData : null;
+      const options = posPaymentMethodOptions((own && own.posSettings) || {});
+      const s = summarizeEod(orders, (id) => paymentMethodLabel(id, options));
+      let printSettings = {};
+      try { const ps = await apiClient.getPrintSettings(rids[0]); printSettings = ps?.printSettings || {}; } catch (_) { /* defaults */ }
+      const nameOf = (id) => (allRestaurants || []).find(r => r.id === id)?.name || (restaurantData?.id === id ? restaurantData?.name : '') || '';
+      const fmt = (d) => d.toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const slip = buildReportSlip({
+        restaurantName: rids.length === 1 ? (printSettings.receiptName || nameOf(rids[0])) : `${rids.length} restaurants`,
+        title: 'END OF DAY REPORT',
+        subLines: [startDate === endDate ? startDate : `${startDate} to ${endDate}`, `${fmt(range.start)} - ${fmt(range.end)}`],
+        sections: eodSlipSections(s, formatCurrency),
+      }, printSettings);
+      const r = await printReport(slip, { printSettings, label: 'End of day report' });
+      setEodMsg({ ok: true, text: r.method === 'dialog' ? 'Print dialog opened' : 'Sent to printer' });
+    } catch (err) {
+      setEodMsg({ ok: false, text: err?.message || 'Could not print the report' });
+    } finally {
+      setEodBusy(false);
+      setTimeout(() => setEodMsg(null), 6000);
     }
   };
 
@@ -2938,7 +2980,15 @@ export default function HQReportsTab({ orgData, outlets, formatCurrency, restaur
 
       {/* Export Dropdown — above report card */}
       {!loading && !error && reportData && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          {eodMsg && <span style={{ fontSize: 12, fontWeight: 600, color: eodMsg.ok ? '#047857' : '#dc2626' }}>{eodMsg.text}</span>}
+          {activeReport === REPORT_TYPES.SALES && (
+            <button data-testid="hq-print-eod" onClick={handlePrintEod} disabled={eodBusy}
+              title="Print the end-of-day report as a receipt"
+              style={{ ...styles.exportBtn, background: '#111827', opacity: eodBusy ? 0.7 : 1 }}>
+              {eodBusy ? <FaSpinner style={{ animation: 'hqSpin 1s linear infinite' }} /> : <FaPrint />} Print EOD receipt
+            </button>
+          )}
           <div style={{ position: 'relative', display: 'inline-block' }}>
             <button onClick={() => setShowExportMenu(!showExportMenu)} style={{ ...styles.exportBtn, opacity: exporting ? 0.7 : 1, pointerEvents: exporting ? 'none' : 'auto' }} disabled={exporting}>
               {exporting ? <FaSpinner style={{ animation: 'hqSpin 1s linear infinite' }} /> : <FaDownload />} {exporting ? 'Exporting...' : 'Export'} <FaChevronDown size={10} />
