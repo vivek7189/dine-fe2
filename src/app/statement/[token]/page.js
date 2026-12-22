@@ -25,6 +25,8 @@ export default function PublicStatementPage() {
   const [open, setOpen] = useState({});
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState('');
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
 
   useEffect(() => {
     if (!token) return undefined;
@@ -66,6 +68,27 @@ export default function PublicStatementPage() {
     if (!upiUri || (st && st.restaurant.upiQrCodeUrl)) return;
     QRCode.toDataURL(upiUri, { width: 200, margin: 1 }).then(setQr).catch(() => {});
   }, [upiUri, st]);
+  // Download the statement as a PDF file — one click, no print dialog (the desktop app asks where to save).
+  const downloadPdf = async () => {
+    if (!st || pdfBusy) return;
+    setPdfBusy(true); setPdfError('');
+    try {
+      const [{ pdf }, { default: StatementPDF }] = await Promise.all([import('@react-pdf/renderer'), import('./StatementPDF')]);
+      const blob = await pdf(<StatementPDF st={st} />).toBlob();
+      const safe = (v) => String(v || '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Statement-${safe(st.customer.name) || 'customer'}-${st.period.from}-to-${st.period.to}.pdf`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      console.error('Statement PDF failed:', e);
+      setPdfError('Could not make the PDF — use Print instead.');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
   const copy = (what, text) => {
     try { navigator.clipboard.writeText(text); } catch { /* ignore */ }
     setCopied(what); setTimeout(() => setCopied(''), 1800);
@@ -191,9 +214,11 @@ export default function PublicStatementPage() {
               </div>
             </div>
           )}
-          <div className="no-print" style={{ marginTop: 16, display: 'flex', justifyContent: 'center' }}>
-            <button type="button" onClick={() => window.print()} style={{ padding: '9px 16px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', fontWeight: 700, cursor: 'pointer' }}>Print / Save PDF</button>
+          <div className="no-print" style={{ marginTop: 16, display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" data-testid="statement-pdf" onClick={downloadPdf} disabled={pdfBusy} style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#0f172a', color: '#fff', fontWeight: 700, cursor: pdfBusy ? 'wait' : 'pointer', opacity: pdfBusy ? 0.7 : 1 }}>{pdfBusy ? 'Making PDF…' : 'Download PDF'}</button>
+            <button type="button" onClick={() => window.print()} style={{ padding: '9px 16px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', fontWeight: 700, cursor: 'pointer' }}>Print</button>
           </div>
+          {pdfError && <div className="no-print" style={{ marginTop: 8, textAlign: 'center', fontSize: 12, color: '#b91c1c' }}>{pdfError}</div>}
         </div>
         <div style={{ textAlign: 'center', fontSize: 11, color: '#94a3b8', marginTop: 10 }}>Shared by {r.name} · Powered by DineOpen</div>
       </div>
