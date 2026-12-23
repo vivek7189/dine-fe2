@@ -15258,6 +15258,34 @@ const Admin = () => {
                     )
                   },
                   {
+                    key: 'preBillButton',
+                    name: 'Pre-bill button',
+                    desc: 'Print the amount for the customer before payment (no KOT, nothing saved)',
+                    icon: FaPrint,
+                    expandedContent: (
+                      <div style={{ marginTop: '8px' }} onClick={(e) => e.stopPropagation()}>
+                        <p style={{ fontSize: '11px', color: '#64748b', margin: '0 0 6px 0' }}>
+                          Adds a Pre-bill button above Complete Billing on the POS. It prints the current order as a PRE-BILL (with your pre-bill footer); Complete Billing works as before. Show it for:
+                        </p>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                          {[['takeaway', 'Takeaway'], ['delivery', 'Delivery'], ['dine-in', 'Dine-in']].map(([v, l]) => {
+                            const cur = Array.isArray(billingSettings.preBillOrderTypes) ? billingSettings.preBillOrderTypes : ['takeaway', 'delivery'];
+                            const on = cur.includes(v);
+                            return (
+                              <button key={v} type="button" data-testid={`prebill-type-${v}`}
+                                onClick={(e) => { e.stopPropagation(); updateBillingSetting('preBillOrderTypes', on ? cur.filter(x => x !== v) : [...cur, v]); }}
+                                style={{ padding: '5px 10px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', border: `1px solid ${on ? '#6366f1' : '#e2e8f0'}`, background: on ? '#eef2ff' : 'white', color: on ? '#4338ca' : '#64748b' }}>
+                                {on ? '✓ ' : ''}{l}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p style={{ fontSize: '11px', color: '#64748b', margin: '0 0 6px 0' }}>Who can use it (empty = everyone):</p>
+                        {renderRoleChips('preBillRoles')}
+                      </div>
+                    )
+                  },
+                  {
                     key: 'reprintKotEnabled',
                     name: 'KOT Re-print',
                     desc: 'Control who can re-print a KOT',

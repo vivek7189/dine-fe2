@@ -321,6 +321,24 @@ const OrderSummary = ({
   };
   const bLabels = billingLabels[businessType] || billingLabels.restaurant;
 
+  // Labels printed on bills (this business type's words) — every bill print on this screen.
+  const billPrintLabels = () => ({
+    billTitle: bLabels.billTitle, billLabel: bLabels.billLabel,
+    itemCol: bLabels.itemCol, qtyCol: bLabels.qtyCol, amt: t('invoice.amt'),
+    date: t('invoice.date'), table: t('invoice.table'), room: t('invoice.room'),
+    customer: bLabels.customerLabel, payment: t('invoice.payment'),
+    subtotal: t('invoice.subtotal'), offer: t('invoice.offer'),
+    manualDiscount: t('invoice.manualDiscount'), loyaltyRedeem: t('invoice.loyaltyRedeem'),
+    serviceCharge: t('invoice.serviceCharge'), tip: t('invoice.tip'),
+    roundOff: t('invoice.roundOff'), total: t('invoice.total'),
+    splitPayment: t('invoice.splitPayment'), cashReceived: t('invoice.cashReceived'),
+    change: t('invoice.change'), partialPayment: t('invoice.partialPayment'),
+    paid: t('invoice.paid'), outstanding: t('invoice.outstanding'),
+    walletApplied: t('dashboard.walletApplied'), amountToPay: t('dashboard.amountToPay'),
+    footer: bLabels.footer, poweredBy: t('invoice.poweredBy'),
+    tel: t('invoice.tel'),
+  });
+
   const getItemSubline = (item) => {
     const parts = [];
     if (item.spiritCategory) parts.push(item.spiritCategory);
@@ -439,6 +457,7 @@ const OrderSummary = ({
     if (oid) runEtims(oid, sendToKra);
   }, [kraPrompt, runEtims]);
   const [invoice, setInvoice] = useState(null);
+  const [preBillBusy, setPreBillBusy] = useState(false); // POS Pre-bill print in progress
   const [showInvoicePermanently, setShowInvoicePermanently] = useState(false);
   const [taxBreakdown, setTaxBreakdownRaw] = useState([]);
   // Keep the same array when the figures did not change (see sameJson).
@@ -1568,22 +1587,7 @@ const OrderSummary = ({
         const currencySymbol = getCurrencySymbol();
 
         // Build bill labels from i18n
-        const billLabels = {
-          billTitle: bLabels.billTitle, billLabel: bLabels.billLabel,
-          itemCol: bLabels.itemCol, qtyCol: bLabels.qtyCol, amt: t('invoice.amt'),
-          date: t('invoice.date'), table: t('invoice.table'), room: t('invoice.room'),
-          customer: bLabels.customerLabel, payment: t('invoice.payment'),
-          subtotal: t('invoice.subtotal'), offer: t('invoice.offer'),
-          manualDiscount: t('invoice.manualDiscount'), loyaltyRedeem: t('invoice.loyaltyRedeem'),
-          serviceCharge: t('invoice.serviceCharge'), tip: t('invoice.tip'),
-          roundOff: t('invoice.roundOff'), total: t('invoice.total'),
-          splitPayment: t('invoice.splitPayment'), cashReceived: t('invoice.cashReceived'),
-          change: t('invoice.change'), partialPayment: t('invoice.partialPayment'),
-          paid: t('invoice.paid'), outstanding: t('invoice.outstanding'),
-          walletApplied: t('dashboard.walletApplied'), amountToPay: t('dashboard.amountToPay'),
-          footer: bLabels.footer, poweredBy: t('invoice.poweredBy'),
-          tel: t('invoice.tel'),
-        };
+        const billLabels = billPrintLabels();
 
         const invoiceData = {
           ...invoice,
@@ -2623,6 +2627,130 @@ const OrderSummary = ({
     return invoiceData;
   };
 
+  // The bill for the CURRENT CART, built on this device (no server render): the offline / fallback
+  // bill after billing (generateInvoice) and the POS Pre-bill print (billingSettings.preBillButton).
+  const buildCartInvoice = (localTaxData, orderId, numbered) => {
+    const cartInvoice = {
+      orderId,
+      orderNumber: orderId?.slice(-4)?.toUpperCase() || '',
+      ...(numbered ? {
+        dailyOrderId: numbered.dailyOrderId ?? undefined,
+        orderNumberDisplay: numbered.orderNumberDisplay ?? undefined,
+        idempotencyKey: numbered.idempotencyKey || undefined,
+        syncSource: numbered.syncSource || undefined,
+        offlineRef: numbered.offlineRef || undefined,
+      } : {}),
+      // Full header identity so the OFFLINE/fallback bill still shows the correct restaurant
+      // name + legal name + address + phone + VAT — instead of a bare "RESTAURANT" — whenever
+      // the bill-render API is unreachable (common on the local-server / offline POS). Sourced
+      // from the restaurant prop + printSettings, mirroring the backend bill-render builder.
+      restaurantName: restaurantName || restaurant?.name || 'Restaurant',
+      restaurantLegalName: restaurant?.legalBusinessName || '',
+      restaurantAddress: printSettings?.receiptAddress || restaurant?.address || '',
+      restaurantPhone: printSettings?.receiptPhone || restaurant?.phone || '',
+      gstin: restaurant?.gstin || '',
+      fssai: restaurant?.fssai || '',
+      vatNumber: restaurant?.vatNumber || '',
+      taxId: restaurant?.taxId || '',
+      businessRegistrationNumber: restaurant?.businessRegistrationNumber || '',
+      showGstOnInvoice: restaurant?.showGstOnInvoice === true,
+      showFssaiOnInvoice: restaurant?.showFssaiOnInvoice === true,
+      showTaxIdOnInvoice: restaurant?.showTaxIdOnInvoice === true,
+      taxLabel: restaurant?.currencySettings?.taxLabel || '',
+      items: (cart || []).map(item => {
+        // Effective unit price = base + selectedCustomizations, added exactly once by
+        // getItemUnitPrice. item.price alone is the BASE menu price, so using it here would
+        // drop the add-on from the OFFLINE bill line + subtotal (line 15 vs base 12).
+        const unit = getItemUnitPrice(item);
+        // Per-item inclusive flag + own total rate so attachInclusiveSplits splits only the
+        // items that really are inclusive, each at its own rate.
+        const incl = !!taxSettings?.enabled && isItemTaxInclusive(item, taxSettings);
+        const itemRate = incl
+          ? totalRate(resolveTaxesForItem(item, taxSettings, restaurantCategories).filter(tx => taxAppliesToOrderType(tx, orderType)))
+          : 0;
+        return {
+          name: item.name,
+          quantity: item.quantity || 1,
+          price: unit,
+          total: Math.round(unit * lineQtyFactor(item) * 100) / 100,
+          taxInclusive: incl,
+          ...(itemRate > 0 ? { taxRate: itemRate } : (incl ? { itemTaxAmount: 0 } : {})),
+          variant: item.selectedVariant?.name,
+          customizations: item.selectedCustomizations,
+        };
+      }),
+      tableNumber: tableNumber || selectedTable?.name || selectedTable?.number || '',
+      chairNumber: currentOrder?.chairNumber || selectedChair || null, // per-seat QR or POS per-chair — shown next to table on bill
+      covers: covers,
+      floorName: selectedTable?.floor || '',
+      customerName: customerName || 'Walk-in',
+      customerTin: customerTin || null,
+      customerPhone: customerMobile || '',
+      paymentMethod: paymentMethod || 'cash',
+      paymentReference: (!fullDueMode && paymentReference) || null, // M-Pesa transaction code → printed on the bill
+      paymentMethodLabel: (() => {
+        // Standard-POS: an unpaid (credit / pay-later) bill must not show a tender.
+        if (fullDueMode) return 'Credit';
+        const id = paymentMethod || 'cash';
+        const builtIn = { cash: 'Cash', card: 'Card', upi: 'UPI', 'card-terminal': 'Card', split: 'Split', due: 'Due' };
+        const found = Array.isArray(posSettings?.paymentMethods) ? posSettings.paymentMethods.find(m => m?.id === id) : null;
+        const base = builtIn[id] || found?.label || String(id).replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        return (parseFloat(partialPayAmount) > 0) ? `${base} (Partial)` : base;
+      })(),
+      orderType: orderType || 'dine_in',
+      // Delivery fields for receipt printing
+      deliveryAddress: orderType === 'delivery' ? (deliveryAddress || null) : null,
+      deliveryInfo: orderType === 'delivery' ? {
+        personName: deliveryInfo.personName || null,
+        personPhone: deliveryInfo.personPhone || null,
+        cashHandedOver: deliveryInfo.cashHandedOver || false,
+      } : null,
+      generatedAt: new Date().toISOString(),
+      _offlineGenerated: true,
+    };
+    applyLocalTaxOverrides(cartInvoice, localTaxData);
+    if (!cartInvoice.currencySymbol) cartInvoice.currencySymbol = getCurrencySymbol();
+    if (!cartInvoice.countryCode) cartInvoice.countryCode = countryCode;
+    attachInclusiveSplits(cartInvoice); // per-item MRP + tax on inclusive bills
+    return cartInvoice;
+  };
+
+  // POS Pre-bill (billingSettings.preBillButton, off by default): print the current cart as a
+  // PRE-BILL so the customer sees the amount before paying — same bill design and the same totals
+  // Complete Billing sends. No KOT and nothing saved; Complete Billing afterwards is unchanged.
+  // Shown for billingSettings.preBillOrderTypes (default takeaway + delivery) to preBillRoles.
+  const normOrderType = (v) => {
+    const k = String(v || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+    return k === 'take-away' ? 'takeaway' : k;
+  };
+  const showPreBill = billingSettings?.preBillButton === true
+    && (Array.isArray(billingSettings.preBillOrderTypes) ? billingSettings.preBillOrderTypes : ['takeaway', 'delivery']).includes(normOrderType(orderType))
+    && isRoleAllowed(billingSettings.preBillRoles);
+  const handlePrintPreBill = async () => {
+    if (preBillBusy || cart.length === 0) return;
+    setPreBillBusy(true);
+    try {
+      const numbered = currentOrder && (currentOrder.dailyOrderId != null || currentOrder.orderNumberDisplay != null) ? currentOrder : null;
+      const preBill = buildCartInvoice(buildTaxData(), currentOrder?.id || null, numbered);
+      delete preBill._offlineGenerated;
+      preBill.isPreBill = true;
+      if (!preBill.orderId) preBill.orderNumberDisplay = '-'; // not saved yet → no bill number
+      // Nothing is paid yet: no tender, change or part-payment on a pre-bill.
+      ['cashReceived', 'changeReturned', 'splitPayments', 'paidAmount', 'outstandingAmount', 'paymentReference'].forEach(k => { delete preBill[k]; });
+      preBill.discountReason = (discountReason || '').trim();
+      const html = generateBillHTML(preBill, printSettings || {}, billPrintLabels());
+      if (supportsNativeAutoPrint()) {
+        await printDocument({ html, type: 'bill', restaurantId, printSettings: printSettings || {} });
+      } else {
+        await printHtmlInHiddenFrame(html);
+      }
+    } catch (err) {
+      console.error('Pre-bill print failed:', err);
+    } finally {
+      setPreBillBusy(false);
+    }
+  };
+
   // taxSnapshot (optional): a buildTaxData() result captured earlier while the cart was still
   // intact. The KOT+Bill flow prints the bill ~900ms after the order is placed — by then the cart
   // and discount state are cleared, so calling buildTaxData() fresh would return zeros and wipe the
@@ -2688,88 +2816,7 @@ const OrderSummary = ({
       const hasNo = (o) => o && (o.dailyOrderId != null || o.orderNumberDisplay != null);
       const numbered = (hasNo(orderInfo) ? orderInfo : null)
         || (currentOrder && (currentOrder.id === orderId || currentOrder.orderId === orderId) ? currentOrder : null);
-      const localInvoice = {
-        orderId,
-        orderNumber: orderId?.slice(-4)?.toUpperCase() || '',
-        ...(numbered ? {
-          dailyOrderId: numbered.dailyOrderId ?? undefined,
-          orderNumberDisplay: numbered.orderNumberDisplay ?? undefined,
-          idempotencyKey: numbered.idempotencyKey || undefined,
-          syncSource: numbered.syncSource || undefined,
-          offlineRef: numbered.offlineRef || undefined,
-        } : {}),
-        // Full header identity so the OFFLINE/fallback bill still shows the correct restaurant
-        // name + legal name + address + phone + VAT — instead of a bare "RESTAURANT" — whenever
-        // the bill-render API is unreachable (common on the local-server / offline POS). Sourced
-        // from the restaurant prop + printSettings, mirroring the backend bill-render builder.
-        restaurantName: restaurantName || restaurant?.name || 'Restaurant',
-        restaurantLegalName: restaurant?.legalBusinessName || '',
-        restaurantAddress: printSettings?.receiptAddress || restaurant?.address || '',
-        restaurantPhone: printSettings?.receiptPhone || restaurant?.phone || '',
-        gstin: restaurant?.gstin || '',
-        fssai: restaurant?.fssai || '',
-        vatNumber: restaurant?.vatNumber || '',
-        taxId: restaurant?.taxId || '',
-        businessRegistrationNumber: restaurant?.businessRegistrationNumber || '',
-        showGstOnInvoice: restaurant?.showGstOnInvoice === true,
-        showFssaiOnInvoice: restaurant?.showFssaiOnInvoice === true,
-        showTaxIdOnInvoice: restaurant?.showTaxIdOnInvoice === true,
-        taxLabel: restaurant?.currencySettings?.taxLabel || '',
-        items: (cart || []).map(item => {
-          // Effective unit price = base + selectedCustomizations, added exactly once by
-          // getItemUnitPrice. item.price alone is the BASE menu price, so using it here would
-          // drop the add-on from the OFFLINE bill line + subtotal (line 15 vs base 12).
-          const unit = getItemUnitPrice(item);
-          // Per-item inclusive flag + own total rate so attachInclusiveSplits splits only the
-          // items that really are inclusive, each at its own rate.
-          const incl = !!taxSettings?.enabled && isItemTaxInclusive(item, taxSettings);
-          const itemRate = incl
-            ? totalRate(resolveTaxesForItem(item, taxSettings, restaurantCategories).filter(tx => taxAppliesToOrderType(tx, orderType)))
-            : 0;
-          return {
-            name: item.name,
-            quantity: item.quantity || 1,
-            price: unit,
-            total: Math.round(unit * lineQtyFactor(item) * 100) / 100,
-            taxInclusive: incl,
-            ...(itemRate > 0 ? { taxRate: itemRate } : (incl ? { itemTaxAmount: 0 } : {})),
-            variant: item.selectedVariant?.name,
-            customizations: item.selectedCustomizations,
-          };
-        }),
-        tableNumber: tableNumber || selectedTable?.name || selectedTable?.number || '',
-        chairNumber: currentOrder?.chairNumber || selectedChair || null, // per-seat QR or POS per-chair — shown next to table on bill
-        covers: covers,
-        floorName: selectedTable?.floor || '',
-        customerName: customerName || 'Walk-in',
-        customerTin: customerTin || null,
-        customerPhone: customerMobile || '',
-        paymentMethod: paymentMethod || 'cash',
-        paymentReference: (!fullDueMode && paymentReference) || null, // M-Pesa transaction code → printed on the bill
-        paymentMethodLabel: (() => {
-          // Standard-POS: an unpaid (credit / pay-later) bill must not show a tender.
-          if (fullDueMode) return 'Credit';
-          const id = paymentMethod || 'cash';
-          const builtIn = { cash: 'Cash', card: 'Card', upi: 'UPI', 'card-terminal': 'Card', split: 'Split', due: 'Due' };
-          const found = Array.isArray(posSettings?.paymentMethods) ? posSettings.paymentMethods.find(m => m?.id === id) : null;
-          const base = builtIn[id] || found?.label || String(id).replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-          return (parseFloat(partialPayAmount) > 0) ? `${base} (Partial)` : base;
-        })(),
-        orderType: orderType || 'dine_in',
-        // Delivery fields for receipt printing
-        deliveryAddress: orderType === 'delivery' ? (deliveryAddress || null) : null,
-        deliveryInfo: orderType === 'delivery' ? {
-          personName: deliveryInfo.personName || null,
-          personPhone: deliveryInfo.personPhone || null,
-          cashHandedOver: deliveryInfo.cashHandedOver || false,
-        } : null,
-        generatedAt: new Date().toISOString(),
-        _offlineGenerated: true,
-      };
-      applyLocalTaxOverrides(localInvoice, localTaxData);
-      if (!localInvoice.currencySymbol) localInvoice.currencySymbol = getCurrencySymbol();
-      if (!localInvoice.countryCode) localInvoice.countryCode = countryCode;
-      attachInclusiveSplits(localInvoice); // per-item MRP + tax on inclusive bills
+      const localInvoice = buildCartInvoice(localTaxData, orderId, numbered);
       setInvoice(localInvoice);
       setShowInvoicePermanently(true);
       return true;
@@ -4857,22 +4904,7 @@ const OrderSummary = ({
                       if (!win) return;
                       invoicePrintWindowRef.current = win;
                       const currencySymbol = getCurrencySymbol();
-                      const manualBillLabels = {
-                        billTitle: bLabels.billTitle, billLabel: bLabels.billLabel,
-                        itemCol: bLabels.itemCol, qtyCol: bLabels.qtyCol, amt: t('invoice.amt'),
-                        date: t('invoice.date'), table: t('invoice.table'), room: t('invoice.room'),
-                        customer: bLabels.customerLabel, payment: t('invoice.payment'),
-                        subtotal: t('invoice.subtotal'), offer: t('invoice.offer'),
-                        manualDiscount: t('invoice.manualDiscount'), loyaltyRedeem: t('invoice.loyaltyRedeem'),
-                        serviceCharge: t('invoice.serviceCharge'), tip: t('invoice.tip'),
-                        roundOff: t('invoice.roundOff'), total: t('invoice.total'),
-                        splitPayment: t('invoice.splitPayment'), cashReceived: t('invoice.cashReceived'),
-                        change: t('invoice.change'), partialPayment: t('invoice.partialPayment'),
-                        paid: t('invoice.paid'), outstanding: t('invoice.outstanding'),
-                        walletApplied: t('dashboard.walletApplied'), amountToPay: t('dashboard.amountToPay'),
-                        footer: bLabels.footer, poweredBy: t('invoice.poweredBy'),
-                        tel: t('invoice.tel'),
-                      };
+                      const manualBillLabels = billPrintLabels();
                       const invoiceData = {
                         ...invoice,
                         items: invoice?.items || orderSuccess?.kotData?.items || [],
@@ -8283,6 +8315,32 @@ const OrderSummary = ({
               }}
             >
               <FaPrint size={13} /> KOT + Bill
+            </button>
+          )}
+
+          {/* Pre-bill (billingSettings.preBillButton) — print the amount before payment, no KOT */}
+          {showPreBill && (
+            <button
+              type="button"
+              data-testid="pos-prebill"
+              onClick={handlePrintPreBill}
+              disabled={preBillBusy || cart.length === 0}
+              title="Print a pre-bill so the customer sees the amount before paying (no KOT, nothing saved)"
+              style={{
+                width: '100%',
+                marginBottom: isMobile ? '4px' : '8px',
+                background: preBillBusy || cart.length === 0 ? '#e5e7eb' : '#ffffff',
+                color: preBillBusy || cart.length === 0 ? '#9ca3af' : '#0f766e',
+                padding: isMobile ? '8px 12px' : '10px 14px',
+                borderRadius: '8px',
+                fontWeight: '700',
+                border: `1.5px solid ${preBillBusy || cart.length === 0 ? '#e5e7eb' : '#0f766e'}`,
+                cursor: preBillBusy || cart.length === 0 ? 'not-allowed' : 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                fontSize: '13px',
+              }}
+            >
+              {preBillBusy ? <FaSpinner size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <FaPrint size={12} />} Pre-bill
             </button>
           )}
 
