@@ -875,6 +875,18 @@ class ApiClient {
   getToken() {
     // Use cookie-based storage for cross-subdomain SSO
     if (typeof document !== 'undefined') {
+      // Inside our Android / iOS app, the app writes its CURRENT login into localStorage before every
+      // page loads. An older cookie on the phone (another account logged in earlier) must not win —
+      // the pages then ran as that account: empty restaurant list, 403s, endless spinner (TSMC, Dec
+      // 2026). In the app: the app's token first, and the cookie follows it. Browsers are unchanged.
+      if (typeof window !== 'undefined' && window.__DINEOPEN_MOBILE_EMBED__) {
+        const appToken = localStorage.getItem('authToken');
+        if (appToken) {
+          if (this.getCookie('dine_auth_token') !== appToken) this.setCookie('dine_auth_token', appToken, 30, '.dineopen.com');
+          return appToken;
+        }
+      }
+
       // First try cookie (shared across subdomains)
       const cookieToken = this.getCookie('dine_auth_token');
       if (cookieToken) {
