@@ -80,6 +80,9 @@ public class DinePrinterPlugin extends Plugin {
 
     // Default TCP port for thermal printers
     private static final int DEFAULT_TCP_PORT = 9100;
+    // "system:a4" = print through Android's print service on A4 (office printers)
+    private static final String SYSTEM_PRINT_PREFIX = "system:";
+    private WebView systemPrintWebView; // kept alive until the print job has been handed over
     // TCP connection/write timeout
     private static final int TCP_CONNECT_TIMEOUT = 3000;
 
@@ -135,6 +138,13 @@ public class DinePrinterPlugin extends Plugin {
 
         // Route to KOT/Bill-specific printer if configured
         String defaultAddress = getRoutedPrinterAddress(type);
+
+        // Office / A4 printer through Android printing (HP, Canon, Epson… via the phone's print
+        // service) — these printers don't understand ESC/POS, so never send them raw bytes.
+        if (defaultAddress != null && defaultAddress.startsWith(SYSTEM_PRINT_PREFIX)) {
+            printViaAndroidPrint(html, type, call);
+            return;
+        }
 
         // 0. Vendor SDK built-in printer (ZCS, Sunmi, Telpo, etc. — highest priority)
         if (defaultAddress != null && defaultAddress.startsWith("vendor:")) {
@@ -361,6 +371,16 @@ public class DinePrinterPlugin extends Plugin {
             return;
         }
 
+        // Android print service (A4 office printer)
+        if (address.startsWith(SYSTEM_PRINT_PREFIX)) {
+            JSObject printer = new JSObject();
+            printer.put("name", "Android print (A4 / office printer)");
+            printer.put("address", address);
+            printer.put("type", "system");
+            call.resolve(printer);
+            return;
+        }
+
         // Vendor SDK printer
         if (address.startsWith("vendor:")) {
             String vendorName = address.replace("vendor:", "");
@@ -461,6 +481,13 @@ public class DinePrinterPlugin extends Plugin {
         }
 
         boolean connected = false;
+
+        // Android print service — the printer is picked in Android's print screen
+        if (address.startsWith(SYSTEM_PRINT_PREFIX)) {
+            result.put("connected", true);
+            call.resolve(result);
+            return;
+        }
 
         // Vendor SDK — always considered connected if vendor detected
         if (address.startsWith("vendor:")) {
@@ -768,6 +795,7 @@ public class DinePrinterPlugin extends Plugin {
                 result.put("supportsCashDrawer", true); // ESC p command
                 result.put("supportsLabelPrint", false);
             }
+            result.put("supportsSystemPrint", true); // "system:a4" printer address (Android print, A4)
             call.resolve(result);
         }).start();
     }
@@ -1866,11 +1894,54 @@ public class DinePrinterPlugin extends Plugin {
     }
 
     /**
+     * Android print service on A4 (office printers: HP, Canon, Epson…). Opens Android's print screen
+     * with the document laid out for A4; the person picks the printer there (once, then Android
+     * remembers it).
+     */
+    private void printViaAndroidPrint(String html, String type, PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                WebView webView = new WebView(getContext());
+                systemPrintWebView = webView;
+                webView.getSettings().setJavaScriptEnabled(false);
+                webView.setWebViewClient(new WebViewClient() {
+                    private boolean started = false;
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        if (started) return;
+                        started = true;
+                        try {
+                            PrintManager printManager = (PrintManager) getContext().getSystemService(Context.PRINT_SERVICE);
+                            String jobName = "Print " + type.toUpperCase();
+                            PrintDocumentAdapter printAdapter = view.createPrintDocumentAdapter(jobName);
+                            PrintAttributes attrs = new PrintAttributes.Builder()
+                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
+                                .build();
+                            printManager.print(jobName, printAdapter, attrs);
+                            call.resolve();
+                        } catch (Exception e) {
+                            call.reject("Android print failed: " + e.getMessage());
+                        }
+                    }
+                });
+                webView.loadDataWithBaseURL(call.getString("baseUrl", null), html, "text/html", "UTF-8", null);
+            } catch (Exception e) {
+                call.reject("Android print failed: " + e.getMessage());
+            }
+        });
+    }
+
+    /**
      * Send raw ESC/POS data to the default printer.
      * Routes through vendor SDK, serial, TCP, or Bluetooth based on saved config.
      */
     private void sendEscPosToDefaultPrinter(byte[] data) throws Exception {
         String defaultAddress = getDefaultPrinterAddress();
+
+        if (defaultAddress != null && defaultAddress.startsWith(SYSTEM_PRINT_PREFIX)) {
+            throw new Exception("Not available with Android print (A4) — choose a receipt printer for this");
+        }
 
         // Vendor SDK
         if (defaultAddress != null && defaultAddress.startsWith("vendor:")) {
