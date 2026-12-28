@@ -28,6 +28,7 @@ function getShiftCSS(scaleOrPreset, fontId, printerWidth, printSettings) {
     + `.row{display:flex;justify-content:space-between;gap:6px;margin:1px 0;font-size:${f.info};}`
     + `.row span:last-child{text-align:right;}`
     + `.row.b{font-weight:bold;}`
+    + `.row.it span:last-child{white-space:nowrap;}`
     + `.sec{font-weight:bold;text-transform:uppercase;font-size:11px;margin:5px 0 2px;}`
     + `.foot{margin-top:6px;text-align:center;font-size:${f.footer};}`;
 }
@@ -56,7 +57,7 @@ export function buildShiftSummaryHtml(data = {}, printSettings = {}) {
     cashierName, shiftId, openedAt, closedAt,
     openingCash, cashSales, cardSales, upiSales, totalSales,
     cashIn, cashOut, cashTips, expectedCash, closingCash, cashDifference,
-    orderCount, currencySymbol = '', notes,
+    orderCount, currencySymbol = '', notes, itemSales,
   } = data;
 
   const cs = currencySymbol;
@@ -93,6 +94,10 @@ export function buildShiftSummaryHtml(data = {}, printSettings = {}) {
     + row('Card', money(cardSales))
     + row('UPI', money(upiSales))
     + row('Total Sales', money(totalSales), 'b')
+    + (Array.isArray(itemSales) && itemSales.length
+      ? DASH + `<div class="sec">Items Sold</div>`
+        + itemSales.map((it) => row(`${it.quantity} x ${it.name}`, money(it.amount), 'it')).join('')
+      : '')
     + DASH
     + `<div class="sec">Cash Drawer</div>`
     + row('Opening Cash', money(openingCash))

@@ -462,6 +462,7 @@ export default function ShiftsCashPage() {
         totalSales: s.totalSales, cashIn: s.cashIn, cashOut: s.cashOut, cashTips: s.cashTips,
         expectedCash: s.expectedCash, closingCash: s.closingCash, cashDifference: s.cashDifference,
         orderCount: s.orderCount,
+        itemSales: s.itemSales,
         currencySymbol: getCurrencySymbol ? getCurrencySymbol() : '',
         notes: closeNotes?.trim() || undefined,
       }, printSettings);
@@ -476,6 +477,8 @@ export default function ShiftsCashPage() {
         sections: [
           { rows: [['Opened', shift?.openedAt ? `${fmtDate(shift.openedAt)} ${fmtTime(shift.openedAt)}` : '-'], ['Closed', `${fmtDate(s.closedAt || Date.now())} ${fmtTime(s.closedAt || Date.now())}`]] },
           { title: 'Sales', rows: [['Cash', money(s.cashSales)], ['Card', money(s.cardSales)], ['UPI', money(s.upiSales)], ['Total Sales', money(s.totalSales), true]] },
+          // Item-wise sales: only sent when the restaurant has posSettings.shiftItemSales on
+          ...(Array.isArray(s.itemSales) && s.itemSales.length ? [{ title: 'Items Sold', rows: s.itemSales.map((it) => [`${it.quantity} x ${it.name}`, money(it.amount)]) }] : []),
           { title: 'Cash Drawer', rows: [['Opening Cash', money(s.openingCash)], ['Cash In', money(s.cashIn)], ['Cash Out', money(s.cashOut)], ['Expected Cash', money(s.expectedCash), true], ['Closing Cash', money(s.closingCash), true], ['Difference', money(s.cashDifference), true], ['Total Orders', String(s.orderCount ?? '-')]] },
         ],
       }, printSettings);
@@ -1822,6 +1825,17 @@ function CloseShiftModal({
               color={Math.abs(diff) < 0.01 ? '#0f172a' : diff > 0 ? '#16a34a' : '#dc2626'}
             />
             <SummaryRow label="Total Orders" value={summary.orderCount ?? '-'} />
+            {Array.isArray(summary.itemSales) && summary.itemSales.length > 0 && (
+              <>
+                <div style={{ borderTop: '1px dashed #e2e8f0', margin: '8px 0' }} />
+                <div style={{ fontSize: '12px', fontWeight: '700', color: '#0f172a', textTransform: 'uppercase', margin: '4px 0' }}>Items Sold</div>
+                <div style={{ maxHeight: '220px', overflowY: 'auto' }}>
+                  {summary.itemSales.map((it, i) => (
+                    <SummaryRow key={i} label={`${it.quantity} × ${it.name}`} value={formatCurrency(it.amount || 0)} />
+                  ))}
+                </div>
+              </>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: '10px' }}>
