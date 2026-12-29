@@ -7,6 +7,9 @@ import { useCurrency } from '../contexts/CurrencyContext';
 import { resolveVariantTierPrice } from '../utils/variantPricing';
 import { visibleModifierGroups, hasSizeLinkedGroups } from '../utils/modifierSizes';
 
+// An add-on never takes money off the item (a saved -1 made a 299 package 298).
+const addonPrice = (p) => Math.max(0, Number(p) || 0);
+
 const ItemCustomizationModal = ({
   item,
   isOpen,
@@ -135,7 +138,7 @@ const ItemCustomizationModal = ({
 
   // Calculate customization price
   const getCustomizationPrice = () => {
-    return finalCustomizations.reduce((total, cust) => total + (cust.price || 0), 0);
+    return finalCustomizations.reduce((total, cust) => total + addonPrice(cust.price), 0);
   };
 
   // Calculate total price
@@ -237,7 +240,7 @@ const ItemCustomizationModal = ({
       selectedCustomizations: finalCustomizations.map(c => ({
         id: c.id,
         name: c.name,
-        price: c.price || 0
+        price: addonPrice(c.price)
       })),
       basePrice: getBasePrice(),
       customizationPrice: getCustomizationPrice(),

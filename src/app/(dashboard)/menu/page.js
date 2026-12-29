@@ -3337,7 +3337,7 @@ const MenuManagement = () => {
                 .map(item => ({
                   id: item.id,
                   name: item.name,
-                  price: parseFloat(item.price) || 0,
+                  price: Math.max(0, parseFloat(item.price) || 0), // add-ons never take money off
                   description: item.description || ''
                 }))
             }))
@@ -3354,7 +3354,7 @@ const MenuManagement = () => {
         : (formData.customizations || []).filter(c => c.name).map(c => ({
             id: c.id || Date.now().toString(),
             name: c.name,
-            price: parseFloat(c.price) || 0,
+            price: Math.max(0, parseFloat(c.price) || 0),
             description: c.description || ''
           }));
 
@@ -7466,8 +7466,9 @@ const MenuManagement = () => {
                               <input
                                 type="number"
                                 placeholder={t('menu.price') || 'Price'}
+                                min="0"
                                 value={item.price}
-                                onChange={(e) => updateGroupItem(gIdx, iIdx, 'price', e.target.value)}
+                                onChange={(e) => updateGroupItem(gIdx, iIdx, 'price', e.target.value.replace(/-/g, ''))}
                                 style={{
                                   width: '72px',
                                   padding: '6px 8px',
@@ -7549,8 +7550,9 @@ const MenuManagement = () => {
                         <input
                           type="number"
                           placeholder={t('menu.price')}
+                          min="0"
                           value={customization.price}
-                          onChange={(e) => updateCustomization(index, 'price', e.target.value)}
+                          onChange={(e) => updateCustomization(index, 'price', e.target.value.replace(/-/g, ''))}
                           style={{
                             width: '80px',
                             padding: '8px 10px',
