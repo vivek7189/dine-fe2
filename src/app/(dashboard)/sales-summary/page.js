@@ -5,6 +5,8 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import apiClient from '../../../lib/api';
 import CategoryGroupsReport from '../../../components/CategoryGroupsReport';
 import SalesComparisonReport from '../../../components/SalesComparisonReport';
+import SalesCharts from '../../../components/SalesCharts';
+import { restaurantToday, ymd } from '../../../lib/restaurantTime';
 import { useCurrency } from '../../../contexts/CurrencyContext';
 import {
   FaChartPie,
@@ -21,6 +23,7 @@ import {
   FaFileExcel,
   FaCreditCard,
   FaPrint,
+  FaChartBar,
 } from 'react-icons/fa';
 import { summarizeEod, eodSlipSections, periodRange, fetchOrdersInRange } from '../../../utils/eodReport';
 import { buildReportSlip } from '../../../utils/printTemplates/report';
@@ -288,6 +291,17 @@ export default function SalesSummaryPage() {
     { key: 'custom', label: 'Custom' },
   ];
 
+  // Charts tab: the selected period as restaurant-local dates (same rule as the Hourly Sales Report).
+  const chartDateRange = (() => {
+    const today = restaurantToday();
+    const back = (n) => { const d = new Date(today); d.setDate(d.getDate() - n); return ymd(d); };
+    if (activePeriod === 'custom') return customStartDate && customEndDate ? { startDate: customStartDate, endDate: customEndDate } : null;
+    if (activePeriod === 'yesterday') return { startDate: back(1), endDate: back(1) };
+    if (activePeriod === '7d') return { startDate: back(6), endDate: ymd(today) };
+    if (activePeriod === '30d') return { startDate: back(29), endDate: ymd(today) };
+    return { startDate: ymd(today), endDate: ymd(today) };
+  })();
+
   const getPeriodLabel = () => {
     if (activePeriod === 'custom' && customStartDate && customEndDate) {
       return `${customStartDate} to ${customEndDate}`;
@@ -339,6 +353,7 @@ export default function SalesSummaryPage() {
 
   const tabs = [
     { key: 'overview', label: 'Overview', icon: FaChartPie },
+    { key: 'charts', label: 'Charts', icon: FaChartBar },
     { key: 'category', label: 'Category Sales', icon: FaChartPie },
     { key: 'compare', label: 'Comparison', icon: FaCalendarAlt },
     { key: 'payment', label: 'Payment Mode', icon: FaCreditCard },
@@ -1030,6 +1045,18 @@ export default function SalesSummaryPage() {
                   <div className="text-center py-10 text-gray-400">No M-Pesa payments in this period</div>
                 )}
               </div>
+            )}
+
+            {/* === CHARTS TAB === */}
+            {activeTab === 'charts' && (
+              <SalesCharts
+                summary={summary}
+                restaurantId={restaurantId}
+                dateRange={chartDateRange}
+                subRestaurantId={selectedSubRestaurant}
+                formatCurrency={formatCurrency}
+                paymentLabel={prettifyPaymentMethod}
+              />
             )}
 
             {/* === DAY-WISE TAB === */}
