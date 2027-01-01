@@ -897,8 +897,10 @@ const KitchenOrderTicket = ({ kdsMode = null } = {}) => {
   const itemTicks = ['on', 'required'].includes(stationCfg?.itemTicks) ? stationCfg.itemTicks : 'off';
   const canTick = itemTicks !== 'off' && !(kdsMode && kdsMode.canUpdateStatus === false);
   const [tickBusy, setTickBusy] = useState(null); // `${orderId}:${idx}` while saving
+  // A billed / cancelled order is closed: the server refuses ticks on it, so its boxes are shown read-only.
+  const isClosedKot = (kot) => ['completed', 'cancelled'].includes(String(kot?.status || '').toLowerCase());
   const toggleItemReady = async (kot, item) => {
-    if (!canTick || kot._isOffline || item._idx == null) return;
+    if (!canTick || kot._isOffline || item._idx == null || isClosedKot(kot)) return;
     const key = `${kot.id}:${item._idx}`;
     if (tickBusy === key) return;
     const ready = !item.kdsReady;
@@ -1545,6 +1547,11 @@ const KitchenOrderTicket = ({ kdsMode = null } = {}) => {
                       }}>
                         {t('kot.items', { count: itemCount })}
                       </div>
+                      {itemTicks !== 'off' && !kot._isOffline && isClosedKot(kot) && (
+                        <div style={{ fontSize: '11px', fontWeight: '600', color: '#6b7280', background: '#f3f4f6', borderRadius: '6px', padding: '4px 8px', marginBottom: '6px' }}>
+                          {kot.status === 'cancelled' ? 'Order cancelled' : 'Bill closed'} — items can&apos;t be ticked now
+                        </div>
+                      )}
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         {(() => {
@@ -1570,6 +1577,7 @@ const KitchenOrderTicket = ({ kdsMode = null } = {}) => {
 
                             const tickable = itemTicks !== 'off' && !isRemovedItem && !kot._isOffline && item._idx != null;
                             const ticked = tickable && !!item.kdsReady;
+                            const tickLocked = !canTick || isClosedKot(kot);
                             return (
                               <div key={index} style={{
                                 display: 'flex', alignItems: 'flex-start', gap: '10px',
@@ -1579,12 +1587,12 @@ const KitchenOrderTicket = ({ kdsMode = null } = {}) => {
                                 textDecoration: (isRemovedItem || ticked) ? 'line-through' : 'none'
                               }}>
                                 {tickable && (
-                                  <button type="button" onClick={() => toggleItemReady(kot, item)} disabled={!canTick}
+                                  <button type="button" onClick={() => toggleItemReady(kot, item)} disabled={tickLocked}
                                     aria-label={ticked ? `Untick ${item.name}` : `Tick ${item.name} as made`}
                                     style={{ width: '24px', height: '24px', flexShrink: 0, borderRadius: '6px', marginTop: '-2px',
                                       border: ticked ? '2px solid #16a34a' : '2px solid #d1d5db', background: ticked ? '#16a34a' : 'white',
                                       color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                      cursor: canTick ? 'pointer' : 'default', padding: 0 }}>
+                                      cursor: tickLocked ? 'default' : 'pointer', opacity: tickLocked && !ticked ? 0.45 : 1, padding: 0 }}>
                                     {ticked && <FaCheck size={12} />}
                                   </button>
                                 )}
