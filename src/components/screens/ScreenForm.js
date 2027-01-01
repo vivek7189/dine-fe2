@@ -4,12 +4,13 @@
 // (More → TV Screens). value = { kind, name, settings }; the server keeps only known settings.
 import { FaUtensils, FaFire, FaBell } from 'react-icons/fa';
 import { SCREEN_KINDS } from '../../lib/screens';
+import { LOOK_OPTIONS, lookFor } from './boardLooks';
 
 const ICON = { menu: FaUtensils, kitchen: FaFire, token: FaBell };
 const C = { ink: '#111827', muted: '#6b7280', line: '#e5e7eb', brand: '#ea580c', soft: '#fff7ed' };
 
 export const defaultSettings = (kind) => (
-  kind === 'menu' ? { theme: 'dark', rotateSeconds: 15, showImages: true, showDescriptions: false, showOrderQr: true, categories: [] }
+  kind === 'menu' ? { look: 'classic', theme: 'dark', qrSize: 'small', rotateSeconds: 15, showImages: true, showDescriptions: false, showOrderQr: true, categories: [] }
     : kind === 'kitchen' ? { canUpdateStatus: true, station: 'choose', stock: 'off' }
       : {}
 );
@@ -50,12 +51,19 @@ export default function ScreenForm({ value, onChange, categories = [] }) {
 
       {kind === 'menu' && (
         <>
-          <Choice label="Look" value={st.theme || 'dark'} onPick={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
+          <LookPicker value={st.look || 'classic'} theme={st.theme} onPick={(v) => set({ look: v })} />
+          {(st.look || 'classic') === 'classic' && (
+            <Choice label="Classic colours" value={st.theme || 'dark'} onPick={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
+          )}
           <Choice label="Change page every" value={String(st.rotateSeconds || 15)} onPick={(v) => set({ rotateSeconds: Number(v) })}
             options={[['10', '10 s'], ['15', '15 s'], ['20', '20 s'], ['30', '30 s']]} />
           <Toggle label="Show item photos" on={st.showImages !== false} onClick={() => set({ showImages: st.showImages === false })} />
           <Toggle label="Show item descriptions" on={!!st.showDescriptions} onClick={() => set({ showDescriptions: !st.showDescriptions })} />
           <Toggle label={'"Scan to order" QR code on the TV'} on={st.showOrderQr !== false} onClick={() => set({ showOrderQr: st.showOrderQr === false })} />
+          {st.showOrderQr !== false && (
+            <Choice label="QR code size" value={st.qrSize === 'large' ? 'large' : 'small'} onPick={(v) => set({ qrSize: v })}
+              options={[['small', 'Small, in the corner'], ['large', 'Large panel, easy to scan']]} />
+          )}
           {categories.length > 0 && (
             <div>
               <Label>Categories</Label>
@@ -88,6 +96,44 @@ export default function ScreenForm({ value, onChange, categories = [] }) {
           Shows today&apos;s order numbers: <b>Preparing</b> and <b>Ready</b>. A ready number chimes and clears by itself (timing in Settings → Token Display).
         </div>
       )}
+    </div>
+  );
+}
+
+// Board styles as small TV previews (same colours / fonts the TV uses).
+function LookPicker({ value, theme, onPick }) {
+  return (
+    <div>
+      <Label>Look</Label>
+      {LOOK_OPTIONS.map((o) => { const l = lookFor({ look: o.id }); return l.fonts ? <link key={o.id} rel="stylesheet" href={l.fonts} /> : null; })}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+        {LOOK_OPTIONS.map((o) => {
+          const l = lookFor({ look: o.id, theme });
+          const on = value === o.id;
+          return (
+            <button key={o.id} type="button" onClick={() => onPick(o.id)} aria-pressed={on}
+              style={{ padding: 0, borderRadius: 12, overflow: 'hidden', cursor: 'pointer', textAlign: 'left', background: '#fff', border: `2px solid ${on ? C.brand : C.line}`, boxShadow: on ? `0 0 0 3px ${C.soft}` : 'none' }}>
+              <div style={{ aspectRatio: '16 / 9', background: l.bg, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 4, color: l.text, fontFamily: l.bodyFont || 'inherit' }}>
+                <div style={{ fontFamily: l.titleFont || 'inherit', fontWeight: 800, fontSize: 14, lineHeight: 1.1, textAlign: l.headerCenter ? 'center' : 'left', ...(l.titleStyle || {}) }}>Your Cafe</div>
+                <div style={{ fontFamily: l.headFont || 'inherit', fontSize: 10, fontWeight: 700, color: l.headStyle === 'band' ? '#fff' : l.head,
+                  background: l.headStyle === 'band' ? l.bands[0] : 'none', alignSelf: l.headerCenter ? 'center' : 'flex-start', padding: l.headStyle === 'band' ? '0 6px' : 0, borderRadius: 6,
+                  textShadow: l.headStyle === 'neon' ? `0 0 6px ${l.head}` : 'none', textTransform: l.headStyle === 'rule' || l.headStyle === 'luxe' ? 'uppercase' : 'none', letterSpacing: l.headStyle === 'luxe' ? '0.15em' : 0 }}>Coffee</div>
+                {[['Cappuccino', '180'], ['Latte', '200']].map(([n, p]) => (
+                  <div key={n} style={{ display: 'flex', alignItems: 'baseline', gap: 4, fontSize: 9.5 }}>
+                    <span style={{ fontWeight: 600 }}>{n}</span>
+                    <span style={{ flex: 1, borderBottom: l.leaders ? `1px ${l.leaders} ${l.line}` : 'none' }} />
+                    <span style={{ fontWeight: 800, color: l.priceStyle === 'tag' ? l.bands[0] : l.priceStyle === 'neon' ? '#fff' : l.accent, textShadow: l.priceStyle === 'neon' ? `0 0 5px ${l.accent}` : 'none' }}>{p}</span>
+                  </div>
+                ))}
+              </div>
+              <div style={{ padding: '6px 9px 8px', borderTop: `1px solid ${C.line}` }}>
+                <div style={{ fontWeight: 700, fontSize: 13, color: on ? C.brand : C.ink }}>{o.label}</div>
+                <div style={{ fontSize: 11.5, color: C.muted, lineHeight: 1.3 }}>{o.hint}</div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
