@@ -386,8 +386,8 @@ export default function sitemap() {
     },
   ];
 
-  // Feature pages — top 2 (2)
-  const featurePages = ['online-ordering', 'kitchen-display-system'].map(
+  // Feature pages (3)
+  const featurePages = ['online-ordering', 'kitchen-display-system', 'self-order-kiosk'].map(
     (slug) => ({
       url: `${baseUrl}/features/${slug}`,
       lastModified: currentDate,

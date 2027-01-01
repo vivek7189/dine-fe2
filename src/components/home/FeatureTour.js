@@ -158,6 +158,7 @@ function Text({ eyebrow, badge, title, text, value, steps, href, linkText, featu
 const TOUR = [
   ['f-wa', 'WhatsApp orders'], ['f-pos', 'Table orders'], ['f-off', 'Offline billing'], ['f-kot', 'Kitchen tickets'],
   ['f-qr', 'QR ordering'], ['f-bill', 'WhatsApp bills'], ['f-menu', 'Menu from photo'], ['f-staff', 'Staff & salary'],
+  ['f-kiosk', 'Self-order kiosk'],
 ];
 
 const MORE = [
@@ -388,6 +389,43 @@ export default function FeatureTour() {
             <div className="ln"><span>12 staff · 26 working days</span><span /></div>
             <div className="ln"><span>Advances taken off</span><span className="mono">− ₹6,000</span></div>
             <div className="ln tt"><span>To pay</span><span className="mono">₹2,42,600</span></div></div>
+        </Player>
+      </div></div></section>
+
+      {/* 9. Self-order kiosk */}
+      <section data-demo className="feature" id="f-kiosk"><div className="wrap"><div className="fgrid">
+        <Text feature="kiosk" eyebrow="Self-order kiosk" badge="No extra hardware"
+          title="A tablet where guests order and pay themselves"
+          text="Put any tablet or touch screen at the entrance. Guests pick dine-in or takeaway, choose from your menu with photos and sizes, and pay at the counter or scan a QR and pay on their own phone. The order reaches your POS and kitchen with a big order number for the guest."
+          value="Shorter queues at the counter. Your staff cook and serve instead of taking orders."
+          steps={['Guest taps “Take away”', 'Adds dishes on the screen', 'Scans the QR and pays on their phone', 'Gets an order number; kitchen gets the KOT']}
+          href="/features/self-order-kiosk" linkText="How the self-order kiosk works" />
+        <Player cls="s-kiosk" steps={4} title="Kiosk tablet → guest's phone → your POS"
+          cap="Guest taps Take away on the kiosk|Adds a Masala Dosa and a Filter Coffee|Scans the QR and pays on their own phone|Order #42 on the kiosk, KOT in your kitchen" tap=".t-take|.t-add|.t-pay|">
+          <div className="tab"><div className="tscr">
+            <div className="kw off-1"><div className="kl">SG</div><div className="kt">Order here</div><div className="ks">Tap to start your order</div>
+              <div className="kc"><span>🍽️<b>Eat here</b></span><span className="t-take">🛍️<b>Take away</b></span></div></div>
+            <div className="km on-1 off-3"><div className="kh"><b>Spice Garden</b><span className="pill g">Take away</span></div>
+              <div className="kcats"><span className="on">Dosa</span><span>Drinks</span><span>Sweets</span></div>
+              <div className="kg">
+                <div className="kit"><i className="c1">M</i><b>Masala Dosa</b><span>₹140</span><em className="t-add"><span className="y-2">+</span><span className="x-2">1</span></em></div>
+                <div className="kit"><i className="c2">F</i><b>Filter Coffee</b><span>₹60</span><em><span className="y-2">+</span><span className="x-2">1</span></em></div>
+                <div className="kit"><i className="c3">I</i><b>Idli Vada</b><span>₹90</span><em>+</em></div>
+              </div>
+              <div className="kbar t-pay"><span className="y-2">Review &amp; pay</span><span className="x-2">Pay now · ₹210</span></div></div>
+            <div className="kp on-3 off-4"><div className="kq" /><div><div className="ka">₹210</div><b>Scan with your phone to pay</b><div className="kwait">● Waiting for your payment</div></div></div>
+            <div className="kd on-4"><div className="kok">✓</div><div className="kn">Your order number</div><div className="knum">42</div><div className="ks">Paid — we are preparing it</div></div>
+          </div></div>
+          <div className="phone kph on-3"><div className="scr">
+            <div className="pyh">Pay Spice Garden</div>
+            <div className="pya">₹210</div>
+            <div className="pym">UPI · GPay</div>
+            <div className="btnx pyb"><span className="y-4">Pay ₹210</span><span className="x-4">✓ Paid</span></div>
+          </div></div>
+          <div className="panel kpos on-4 d1"><div className="ph">DineOpen POS<span className="pill b">Kiosk</span></div>
+            <div className="kpl"><b>#42 · Take away</b><span className="pill g">Paid</span></div>
+            <div className="kpl">1 Masala Dosa · 1 Filter Coffee</div>
+            <div className="kpl last"><span className="pill a">KOT printed</span></div></div>
         </Player>
       </div></div></section>
 
@@ -643,6 +681,51 @@ export default function FeatureTour() {
         .ft .more a:nth-last-child(-n+4){border-bottom:0}
         .ft .more b{display:block;font-size:15px}
         .ft .more span{font-size:13.5px;color:var(--muted)}
+
+        .ft .s-kiosk .tab{position:absolute;left:14px;top:22px;width:318px;height:214px;border-radius:18px;background:#0f172a;padding:8px;box-shadow:0 22px 40px -22px rgba(15,23,42,.7)}
+        .ft .s-kiosk .tscr{position:relative;width:100%;height:100%;border-radius:12px;background:#f6f5f2;overflow:hidden}
+        .ft .s-kiosk .tscr>div{position:absolute;inset:0}
+        .ft .s-kiosk .kw{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}
+        .ft .s-kiosk .kl{width:30px;height:30px;border-radius:9px;background:var(--red);color:#fff;font-weight:900;font-size:11px;display:grid;place-items:center}
+        .ft .s-kiosk .kt{font-size:21px;font-weight:900;letter-spacing:-.02em}
+        .ft .s-kiosk .ks{font-size:10px;color:var(--muted)}
+        .ft .s-kiosk .kc{display:flex;gap:8px;margin-top:8px}
+        .ft .s-kiosk .kc span{width:92px;padding:8px 4px;border-radius:12px;background:#fff;border:1px solid var(--line);font-size:16px;line-height:1.2}
+        .ft .s-kiosk .kc b{display:block;font-size:11px;margin-top:2px}
+        .ft .s-kiosk.s1 .kc .t-take{border-color:var(--red);background:var(--tint)}
+        .ft .s-kiosk .kh{display:flex;justify-content:space-between;align-items:center;padding:7px 9px;background:#fff;border-bottom:1px solid var(--line);font-size:11px}
+        .ft .s-kiosk .kcats{display:flex;gap:5px;padding:6px 9px}
+        .ft .s-kiosk .kcats span{font-size:9.5px;font-weight:800;padding:3px 8px;border-radius:99px;background:#fff;border:1px solid var(--line)}
+        .ft .s-kiosk .kcats .on{background:var(--red);color:#fff;border-color:var(--red)}
+        .ft .s-kiosk .kg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:0 9px}
+        .ft .s-kiosk .kit{position:relative;background:#fff;border:1px solid var(--line);border-radius:10px;padding:5px;font-size:9.5px;line-height:1.25}
+        .ft .s-kiosk .kit i{display:grid;place-items:center;height:34px;border-radius:7px;font-style:normal;font-weight:900;font-size:14px;margin-bottom:3px}
+        .ft .s-kiosk .c1{background:#fde68a;color:#92400e}.ft .s-kiosk .c2{background:#bbf7d0;color:#166534}.ft .s-kiosk .c3{background:#fbcfe8;color:#9d174d}
+        .ft .s-kiosk .kit b{display:block;font-size:9.5px}
+        .ft .s-kiosk .kit em{position:absolute;right:5px;bottom:5px;width:17px;height:17px;border-radius:5px;display:grid;place-items:center;font-style:normal;font-weight:900;background:var(--tint);color:var(--red)}
+        .ft .s-kiosk.s2 .kit em:has(.x-2){background:var(--red);color:#fff}
+        .ft .s-kiosk.s2 .kit:has(.x-2){border-color:var(--red)}
+        .ft .s-kiosk .kbar{position:absolute;left:9px;right:9px;bottom:8px;text-align:center;font-weight:800;font-size:11px;padding:7px;border-radius:9px;background:#e5e7eb;color:var(--muted)}
+        .ft .s-kiosk.s2 .kbar{background:var(--red);color:#fff}
+        .ft .s-kiosk .kp{display:flex;align-items:center;gap:12px;padding:14px}
+        .ft .s-kiosk .kq{width:104px;height:104px;flex-shrink:0;background:conic-gradient(from 90deg at 30% 30%,#111 25%,#fff 0) 0 0/13px 13px;border:6px solid #fff;outline:1px solid var(--line);border-radius:8px}
+        .ft .s-kiosk .ka{font-size:22px;font-weight:900}
+        .ft .s-kiosk .kp b{font-size:11px}
+        .ft .s-kiosk .kwait{margin-top:6px;font-size:9.5px;font-weight:800;color:var(--red);animation:ftBlink 1.4s infinite}
+        .ft .s-kiosk .kd{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1px}
+        .ft .s-kiosk .kok{width:32px;height:32px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-weight:900}
+        .ft .s-kiosk .kn{font-size:10px;color:var(--muted);font-weight:700;margin-top:4px}
+        .ft .s-kiosk .knum{font-size:46px;font-weight:900;line-height:1;color:var(--red);letter-spacing:-.03em}
+        .ft .s-kiosk .kph{left:356px;top:8px;transform:scale(.8);transform-origin:top left}
+        .ft .s-kiosk.s3 .kph{transform:scale(.8)}
+        .ft .s-kiosk .pyh{background:#0c4a6e;color:#fff;font-weight:800;padding:20px 10px 10px;font-size:11px}
+        .ft .s-kiosk .pya{font-size:30px;font-weight:900;text-align:center;margin-top:34px}
+        .ft .s-kiosk .pym{text-align:center;color:var(--muted);font-weight:700;font-size:11px;margin-top:4px}
+        .ft .s-kiosk .pyb{position:absolute;left:12px;right:12px;bottom:18px;background:#0c4a6e}
+        .ft .s-kiosk.s4 .pyb{background:var(--green)}
+        .ft .s-kiosk .kpos{left:14px;top:250px;width:318px}
+        .ft .s-kiosk .kpl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 12px;font-size:11px;border-bottom:1px solid var(--line)}
+        .ft .s-kiosk .kpl.last{border-bottom:0;padding-bottom:9px}
 
         @media (max-width:960px){
           .ft .fgrid,.ft .flip .fgrid{grid-template-columns:1fr;gap:32px}

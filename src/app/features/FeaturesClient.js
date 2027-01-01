@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import CommonHeader from '../../components/CommonHeader';
 import Footer from '../../components/Footer';
-import { FaArrowRight, FaShoppingCart, FaCalendarAlt, FaTv, FaUsers, FaTruck, FaWhatsapp, FaChartLine, FaBoxes, FaQrcode, FaCreditCard, FaMobile, FaBell, FaReceipt, FaClipboardList, FaCog } from 'react-icons/fa';
+import { FaArrowRight, FaShoppingCart, FaCalendarAlt, FaTv, FaTabletAlt, FaUsers, FaTruck, FaWhatsapp, FaChartLine, FaBoxes, FaQrcode, FaCreditCard, FaMobile, FaBell, FaReceipt, FaClipboardList, FaCog } from 'react-icons/fa';
 
 export default function FeaturesClient() {
   const coreFeatures = [
     { name: 'Online Ordering', href: '/features/online-ordering', desc: 'Accept orders directly from your website', icon: FaShoppingCart },
     { name: 'Table Reservation', href: '/features/table-reservation', desc: 'Let customers book tables online', icon: FaCalendarAlt },
     { name: 'Kitchen Display System', href: '/features/kitchen-display-system', desc: 'Digital KDS for kitchen efficiency', icon: FaTv },
+    { name: 'Self-Order Kiosk', href: '/features/self-order-kiosk', desc: 'Guests order and pay on a tablet', icon: FaTabletAlt },
     { name: 'Staff Management', href: '/features/staff-management', desc: 'Manage staff, shifts & permissions', icon: FaUsers },
     { name: 'Delivery Management', href: '/features/delivery-management', desc: 'Track deliveries & drivers', icon: FaTruck },
     { name: 'WhatsApp Ordering', href: '/features/whatsapp-ordering', desc: 'Accept orders via WhatsApp', icon: FaWhatsapp },
