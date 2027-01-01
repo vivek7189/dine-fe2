@@ -19,6 +19,7 @@ export const ROLES_ROUTE_PERMISSION = {
   '/split-bills': 'orders.view',
   '/customer-app': 'settings.features',
   '/settings': 'settings.settings',
+  '/screens': 'settings.settings',
   '/my-pay': 'page.myPay',
 };
 

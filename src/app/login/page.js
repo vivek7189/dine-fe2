@@ -34,6 +34,7 @@ import OfflineLogin from '../../components/OfflineLogin';
 import StaffTerminalLogin from '../../components/StaffTerminalLogin';
 import { t } from '../../lib/i18n';
 import { redirectToSubdomain } from '../../utils/subdomain';
+import { isPairedTv } from '../../lib/screens';
 import { prefetchDashboardInBackground } from '../../utils/dashboardCache';
 import { detectCountry } from '../../lib/detectCountry';
 import { DIAL_COUNTRIES } from '../../lib/dialCountries';
@@ -721,6 +722,12 @@ const Login = () => {
     const checkAuthStatus = async () => {
       // Prevent multiple redirects
       if (hasRedirected) {
+        return;
+      }
+      // A TV paired with a code (lib/screens) that was logged out → back to its screen, not the form.
+      if (isPairedTv() && !localStorage.getItem('authToken')) {
+        setHasRedirected(true);
+        router.replace('/tv');
         return;
       }
 

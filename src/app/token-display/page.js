@@ -206,12 +206,16 @@ function PinEntry({ restaurantId, onSuccess, error: externalError }) {
 }
 
 // ─── Main Token Display ───
-function TokenDisplayContent() {
+function TokenDisplayContent({ screenToken = null, screenRestaurantId = null }) {
   const searchParams = useSearchParams();
-  const restaurantId = searchParams.get('restaurant');
+  // TV paired with a code (/tv): restaurant + stall come from the screen, data from its own endpoint.
+  const restaurantId = screenRestaurantId || searchParams.get('restaurant');
   // Food court: &stall=<id> → this stall's own screen (only its tokens, ready when its items are done).
-  const stallId = searchParams.get('stall');
+  const stallId = screenToken ? null : searchParams.get('stall');
   const stallQs = stallId ? `&stall=${encodeURIComponent(stallId)}` : '';
+  const loadTokens = useCallback((pinValue) => (screenToken
+    ? fetch(`${API_BASE_URL}/api/screen/token-display`, { headers: { Authorization: `Bearer ${screenToken}` }, cache: 'no-store' })
+    : fetch(`${API_BASE_URL}/api/public/token-display/${restaurantId}?pin=${encodeURIComponent(pinValue)}${stallQs}`)), [screenToken, restaurantId, stallQs]);
 
   const [screen, setScreen] = useState('loading');
   const [pin, setPin] = useState('');
@@ -241,7 +245,8 @@ function TokenDisplayContent() {
     if (!restaurantId) { setScreen('error'); setErrorMsg('No restaurant ID provided'); return; }
     (async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/public/token-display/${restaurantId}?pin=${stallQs}`);
+        const res = await loadTokens('');
+        if (screenToken && !res.ok) { setScreen('error'); setErrorMsg('Could not load the orders — retrying'); return; }
         if (res.status === 401) { setScreen('pin'); return; }
         if (res.status === 403) { setScreen('error'); setErrorMsg('Token display is not enabled for this restaurant'); return; }
         if (res.status === 404 && stallId) { setScreen('error'); setErrorMsg('This stall was not found or food court mode is off'); return; }
@@ -256,14 +261,13 @@ function TokenDisplayContent() {
         setErrorMsg('Connection failed');
       }
     })();
-  }, [restaurantId, stallId, stallQs]);
+  }, [restaurantId, stallId, screenToken, loadTokens]);
 
   // ─── Fetch orders ───
   const fetchOrders = useCallback(async () => {
     if (!restaurantId) return;
     try {
-      const url = `${API_BASE_URL}/api/public/token-display/${restaurantId}?pin=${encodeURIComponent(pin)}${stallQs}`;
-      const res = await fetch(url);
+      const res = await loadTokens(pin);
       if (!res.ok) return;
       const data = await res.json();
 
@@ -294,7 +298,7 @@ function TokenDisplayContent() {
       if (data.settings) setSettings(data.settings);
       if (data.restaurant) setRestaurant(data.restaurant);
     } catch (err) { /* retry on next event */ }
-  }, [restaurantId, pin, stallQs]);
+  }, [restaurantId, pin, loadTokens]);
 
   // ─── Auto-clear ready tokens ───
   useEffect(() => {
@@ -360,7 +364,7 @@ function TokenDisplayContent() {
     setSettings(data.settings);
     setScreen('display');
     setTimeout(() => {
-      fetch(`${API_BASE_URL}/api/public/token-display/${restaurantId}?pin=${encodeURIComponent(enteredPin)}${stallQs}`)
+      loadTokens(enteredPin)
         .then(r => r.json())
         .then(d => { if (d.orders) setOrders(d.orders); })
         .catch(() => {});
@@ -602,14 +606,14 @@ function TokenDisplayContent() {
   );
 }
 
-export default function TokenDisplayPage() {
+export default function TokenDisplayPage({ screenToken = null, screenRestaurantId = null }) {
   return (
     <Suspense fallback={
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#111111' }}>
         <div style={{ color: '#555', fontSize: '18px' }}>Loading...</div>
       </div>
     }>
-      <TokenDisplayContent />
+      <TokenDisplayContent screenToken={screenToken} screenRestaurantId={screenRestaurantId} />
     </Suspense>
   );
 }

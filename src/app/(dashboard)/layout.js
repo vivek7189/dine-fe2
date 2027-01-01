@@ -39,6 +39,7 @@ import ManagerPinPrompt from '../../components/ManagerPinPrompt';
 import { FaCloudUploadAlt, FaArrowRight, FaUtensils, FaSyncAlt } from 'react-icons/fa';
 import { readTablesFocus, TABLES_FOCUS_EVENT } from '../../hooks/useTableCardSize';
 import { DineBotProvider } from '../../components/DineBotProvider';
+import { takePendingCode } from '../../lib/screens';
 
 // One rule shared with Sidebar / Home tiles (lib/pageAccessConfig.canAccessRoute).
 const checkRouteAccess = canAccessRoute;
@@ -254,6 +255,11 @@ function DashboardLayoutContent({ children }) {
       // Food court stall owner login: no dashboard pages — only their stall's sales page.
       if (String(user.role).toLowerCase() === 'stall_owner') {
         router.replace('/my-stall');
+        return;
+      }
+      // Scanned a TV's pairing QR while logged out → back to pairing it, right after login.
+      if (takePendingCode({ peek: true })) {
+        router.replace('/tv/pair');
         return;
       }
 

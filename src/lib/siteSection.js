@@ -15,10 +15,10 @@ const APP = new Set([
   'meetings', 'menu', 'menu-engineering', 'more', 'my-meetings', 'my-pay', 'my-shifts', 'offers',
   'open-orders', 'orderhistory', 'parking', 'phone-agent', 'profile', 'promotion-report', 'register',
   'reprint-log', 'sales-summary', 'settings', 'shifts', 'shifts-cash', 'social-media', 'split-bills',
-  'staff-requests', 'staff-sales', 'tables', 'voice', 'whatsapp-ordering',
+  'staff-requests', 'staff-sales', 'tables', 'voice', 'whatsapp-ordering', 'screens',
   // other staff-only screens
   'setup', 'desktop-auth', 'local-login', 'dineopenprintupload', 'print-kot', 'mobile', 'kitchen-display',
-  'my-stall', 'whatsapp', 'partner',
+  'my-stall', 'whatsapp', 'partner', 'tv',
 ]);
 
 const SIGNUP = new Set(['login', 'onboarding', 'onboard-login', 'reset-password', 'signup']);

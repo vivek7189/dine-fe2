@@ -13192,6 +13192,9 @@ const Admin = () => {
                         📋 Copy
                       </button>
                     </div>
+                    <div style={{ fontSize: '11px', color: '#92400e', marginTop: '6px' }}>
+                      Easier: open <strong>dineopen.com/tv</strong> on the TV and scan its code — no link or PIN to type. <a href="/screens" style={{ color: '#c2410c', fontWeight: 600 }}>TV Screens →</a>
+                    </div>
                   </div>
 
                   {/* Customer "order ready" WhatsApp alert */}

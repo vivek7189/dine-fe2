@@ -34,6 +34,7 @@ import {
   FaUtensils,
   FaBullhorn,
   FaStore,
+  FaTv,
 } from 'react-icons/fa';
 import { getCachedCalendarAccess } from '../../../lib/calendar';
 import { getEffectivePageAccess, accessValueOn } from '../../../lib/pageAccessConfig';
@@ -202,6 +203,14 @@ const features = [
     href: '/admin?tab=google-reviews',
   },
   {
+    id: 'screens',
+    name: 'TV Screens',
+    description: 'Menu board, kitchen display or token display on any TV — scan a code, nothing to type on the TV',
+    icon: FaTv,
+    gradient: 'linear-gradient(135deg, #ea580c, #f59e0b)',
+    href: '/screens',
+  },
+  {
     id: 'spaces',
     name: 'Spaces',
     description: 'Manage private dining rooms, event halls, and reservable areas',
@@ -321,7 +330,7 @@ const STAFF_SELF = new Set(['announcements', 'my-pay', 'my-meetings', 'my-shifts
 const STAFF_CARD_ACCESS = {
   shifts: ['admin', 'rota'], register: ['completeBill'], 'shifts-cash': ['shifts'], dineai: ['dineai', 'analytics'],
   'phone-agent': ['analytics'], 'whatsapp-ordering': ['analytics'], 'social-media': ['analytics'],
-  'hotel-pms': ['hotel'], hotel: ['hotel'], 'google-reviews': ['admin'], spaces: ['admin'], parking: ['parking'],
+  'hotel-pms': ['hotel'], hotel: ['hotel'], 'google-reviews': ['admin'], spaces: ['admin'], screens: ['admin'], parking: ['parking'],
   bookings: ['bookings'], feedback: ['feedback', 'admin'], 'recipe-cost-sheet': ['inventory'],
   'hourly-report': ['analytics'], 'menu-engineering': ['analytics'], 'reprint-log': ['analytics'], 'staff-sales': ['analytics'], 'food-court': ['analytics'],
   'promotion-report': ['analytics'], 'split-bills': ['analytics'], 'comp-report': ['analytics'], 'audit-trail': ['analytics'],
