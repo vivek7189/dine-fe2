@@ -5,12 +5,12 @@
 // Adding one: open dineopen.com/tv on the TV and scan its QR, or type its code here.
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FaTv, FaPlus, FaUtensils, FaFire, FaBell, FaPen, FaTrash } from 'react-icons/fa';
+import { FaTv, FaPlus, FaUtensils, FaFire, FaBell, FaPen, FaTrash, FaTabletAlt } from 'react-icons/fa';
 import apiClient from '../../../lib/api';
 import ScreenForm from '../../../components/screens/ScreenForm';
 import { screenApiBase } from '../../../lib/screens';
 
-const ICON = { menu: FaUtensils, kitchen: FaFire, token: FaBell };
+const ICON = { menu: FaUtensils, kitchen: FaFire, token: FaBell, kiosk: FaTabletAlt };
 const C = { ink: '#111827', muted: '#6b7280', line: '#e5e7eb', brand: '#ea580c', soft: '#fff7ed' };
 
 function seen(at) {
@@ -88,7 +88,7 @@ export default function ScreensPage() {
         <span style={{ width: 44, height: 44, borderRadius: 12, background: C.soft, color: C.brand, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><FaTv size={20} /></span>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 800, color: C.ink, margin: 0 }}>TV Screens</h1>
-          <div style={{ fontSize: 13.5, color: C.muted }}>Menu board, kitchen display or token display on any TV — nothing to type on the TV.</div>
+          <div style={{ fontSize: 13.5, color: C.muted }}>Menu board, kitchen display, token display or self-order kiosk on any TV or tablet — nothing to type on it.</div>
         </div>
       </div>
 

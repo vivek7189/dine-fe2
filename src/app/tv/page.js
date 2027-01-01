@@ -3,13 +3,15 @@
 // dineopen.com/tv — the one link for every TV (Smart TV browser, Fire TV / Android box, old tablet).
 // Not paired: a 6-letter code + QR. The owner scans it with a logged-in phone (or types the code in
 // More → TV Screens) and picks what the TV shows; this page picks up the screen token by itself.
-// Paired: menu board / token display here, kitchen display on /kitchen-display (as a kitchen login).
+// Paired: menu board / token display / self-order kiosk here, kitchen display on /kitchen-display
+// (as a kitchen login).
 // What it shows is re-read every minute, so the owner can switch or remove it from the dashboard.
 // Backend: utils/screens.js, routes/screenRoutes.js.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import MenuBoard from '../../components/screens/MenuBoard';
+import Kiosk from '../../components/kiosk/Kiosk';
 import TokenDisplayPage from '../token-display/page';
 import {
   getScreenToken, saveScreenToken, clearScreenToken, loadScreenMe, becomeKitchenLogin, keepAwake, screenApiBase,
@@ -87,7 +89,8 @@ export default function TvPage() {
       <>
         {me.screen.kind === 'menu' && <MenuBoard restaurantId={me.restaurant.id} restaurant={me.restaurant} settings={me.screen.settings} />}
         {me.screen.kind === 'token' && <TokenDisplayPage screenToken={getScreenToken()} screenRestaurantId={me.restaurant.id} />}
-        <TvChrome />
+        {me.screen.kind === 'kiosk' && <Kiosk screen={me.screen} restaurant={me.restaurant} />}
+        <TvChrome touch={me.screen.kind === 'kiosk'} />
         {msg && <div style={{ position: 'fixed', top: 8, left: '50%', transform: 'translateX(-50%)', background: '#b45309', color: '#fff', padding: '4px 12px', borderRadius: 8, fontSize: 13, zIndex: 50 }}>{msg}</div>}
       </>
     );
@@ -203,7 +206,7 @@ function Pairing({ onPaired }) {
 }
 
 // Full screen on the first key / tap (browsers need a user action) and a hidden mouse pointer.
-function TvChrome() {
+function TvChrome({ touch = false }) {
   const [hint, setHint] = useState(false);
   useEffect(() => {
     const isFull = () => !!document.fullscreenElement;
@@ -235,7 +238,7 @@ function TvChrome() {
   if (!hint) return null;
   return (
     <div style={{ position: 'fixed', bottom: 16, left: '50%', transform: 'translateX(-50%)', background: 'rgba(15,23,42,0.88)', color: '#e2e8f0', padding: '8px 16px', borderRadius: 999, fontSize: 14, zIndex: 60, pointerEvents: 'none', whiteSpace: 'nowrap' }}>
-      Press OK on the remote (or tap) for full screen
+      {touch ? 'Tap anywhere for full screen' : 'Press OK on the remote (or tap) for full screen'}
     </div>
   );
 }

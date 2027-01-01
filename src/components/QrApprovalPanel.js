@@ -148,10 +148,12 @@ export default function QrApprovalPanel({ restaurantId }) {
                       {o.tableNumber ? `Table ${o.tableNumber}${o.chairNumber ? ` · Seat ${o.chairNumber}` : ''}` : (o.orderType === 'delivery' ? 'Delivery' : 'Takeaway')}
                     </span>
                     <span style={{ fontSize: '12px', color: '#6b7280' }}>#{o.dailyOrderId ?? String(o.orderNumber || o.id).slice(-4)}</span>
+                    {o.kiosk && <span title={o.kioskName || 'Self-order kiosk'} style={{ fontSize: '10px', fontWeight: 700, color: '#6d28d9', background: '#ede9fe', borderRadius: '6px', padding: '2px 6px' }}>KIOSK · PAY AT COUNTER</span>}
                     <span style={{ marginLeft: 'auto', fontSize: '11px', color: '#9ca3af', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><FaClock size={10} />{ago(o.requestedAt)}</span>
                   </div>
                   <div style={{ fontSize: '12px', color: '#374151', marginTop: '4px', lineHeight: 1.45 }}>
                     {o.customerName ? <b>{o.customerName}: </b> : null}
+                    {o.kiosk && o.note ? <i>{o.note} · </i> : null}
                     {o.items.map((i, k) => `${i.quantity}× ${i.name}${i.variant ? ` (${i.variant})` : ''}`).join(', ')}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>

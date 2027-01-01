@@ -65,7 +65,7 @@ export function classifyOrderAlert(orderData, notificationOrderTypes, whatsappAl
   const rawType = orderData.orderType || 'dine-in';
   const isWhatsApp = /whatsapp/i.test(String(orderData.orderSource || ''));
   if (isWhatsApp && whatsappAlerts === 'off') return { skip: true, orderType: 'whatsapp', isWhatsApp };
-  const isOnline = isWhatsApp || /online|crave/i.test(String(orderData.orderSource || '')) || rawType === 'dine_in';
+  const isOnline = isWhatsApp || /online|crave|kiosk/i.test(String(orderData.orderSource || '')) || rawType === 'dine_in';
   const orderType = isWhatsApp ? 'whatsapp' : (isOnline ? 'online' : rawType);
   if (!isOnline && notificationOrderTypes && notificationOrderTypes.length > 0 && !notificationOrderTypes.includes(orderType)) {
     return { skip: true, orderType, isWhatsApp };

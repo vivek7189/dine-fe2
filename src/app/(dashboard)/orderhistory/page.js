@@ -616,6 +616,7 @@ const OrderHistory = () => {
     // Server's origin (utils/orderOrigin) — one rule for chip, filter and "Mine"
     if (order.origin === 'qr' && src !== 'online_order') return { label: 'Online order', className: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
     if (order.origin === 'whatsapp') return { label: 'WhatsApp', className: 'bg-green-50 text-green-700 border-green-200' };
+    if (order.origin === 'kiosk' || src === 'kiosk') return { label: order.staffInfo?.waiterName || 'Kiosk', className: 'bg-violet-50 text-violet-700 border-violet-200' };
     const staff = order.staffInfo;
     const notes = [order.notes, staff?.kitchenNotes].filter(Boolean).join(' ').toLowerCase();
     const looksLikePublicOnline = staff?.waiterName === 'Customer Self-Order' && (notes.includes('public online') || notes.includes('online order'));
@@ -4458,7 +4459,7 @@ const OrderHistory = () => {
               <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Order source">
                 {[['all', 'All'], ['customer', 'Customer orders'], ['staff', 'Staff orders']].map(([k, label]) => (
                   <button key={k} type="button" onClick={() => setOriginFilter(k)}
-                    title={k === 'customer' ? 'QR scan, customer app, WhatsApp and delivery-app orders' : k === 'staff' ? 'Orders taken by staff (POS, waiter app, desktop)' : 'All orders'}
+                    title={k === 'customer' ? 'QR scan, self-order kiosk, customer app, WhatsApp and delivery-app orders' : k === 'staff' ? 'Orders taken by staff (POS, waiter app, desktop)' : 'All orders'}
                     className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition-all ${originFilter === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}>
                     {label}
                     {k === 'customer' && customerRunning > 0 && (

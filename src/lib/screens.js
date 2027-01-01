@@ -18,6 +18,7 @@ export const SCREEN_KINDS = [
   { value: 'menu', label: 'Menu board', hint: 'Your menu and prices on the TV, moving through the categories by itself' },
   { value: 'kitchen', label: 'Kitchen display', hint: 'Live KOTs for the kitchen — Start / Ready / Done' },
   { value: 'token', label: 'Token display', hint: '"Order ready" numbers for guests waiting at the counter' },
+  { value: 'kiosk', label: 'Self-order kiosk', hint: 'A touch screen where guests order and pay themselves — no queue at the counter' },
 ];
 
 // The TV has no login-based backend pin — always the default cloud API.
@@ -53,11 +54,13 @@ export function clearScreenToken() {
 
 export const isPairedTv = () => !!getScreenToken();
 
-// Calls made by the TV itself (screen token, not the normal login).
-export async function screenFetch(path, token = getScreenToken()) {
+// Calls made by the TV itself (screen token, not the normal login). opts: { method, body }
+export async function screenFetch(path, token = getScreenToken(), opts = {}) {
   const res = await fetch(`${screenApiBase()}${path}`, {
+    method: opts.method || 'GET',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     cache: 'no-store',
+    ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
   });
   let body = null;
   try { body = await res.json(); } catch { body = null; }
