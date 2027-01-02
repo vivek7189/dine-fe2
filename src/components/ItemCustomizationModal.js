@@ -487,7 +487,7 @@ const ItemCustomizationModal = ({
                   color: '#1f2937',
                   marginBottom: '12px'
                 }}>
-                  Select Size/Portion <span style={{ color: '#ef4444' }}>*</span>
+                  {item.choiceTitle || 'Select Size/Portion'} <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {item.variants.map((variant, index) => (

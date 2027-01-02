@@ -29,7 +29,7 @@ const ItemNoteField = ({ item, setCart }) => {
       onChange={(e) => save(e.target.value)}
       onBlur={() => { save(note.trim()); setOpen(false); }}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-      placeholder="e.g. no onion, less spicy"
+      placeholder="e.g. less salt, no onion, nut allergy"
       style={{ width: '100%', marginTop: '6px', padding: '6px 10px', fontSize: '13px', border: '1px solid #fde68a', borderRadius: '8px', outline: 'none', background: '#fffbeb', color: '#1f2937', boxSizing: 'border-box' }} />
   );
 };
@@ -2889,7 +2889,7 @@ const OnlineOrderContent = ({ restaurantIdProp = null, themeOverride = null, tab
                 <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#1f2937' }}>{sizeFor.name}</h3>
                 <button type="button" onClick={() => setSizeFor(null)} aria-label="Close" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 10, border: 'none', background: '#f1f5f9', cursor: 'pointer', flexShrink: 0 }}>✕</button>
               </div>
-              <div style={{ fontSize: '13px', color: '#6b7280', marginBottom: '12px' }}>Choose a size</div>
+              <div style={{ fontSize: '13px', color: '#6b7280', marginBottom: '12px' }}>{sizeFor.choiceTitle || 'Choose a size'}</div>
               <div style={{ display: 'grid', gap: '8px' }}>
                 {sizesOf(sizeFor).map(v => {
                   const p = resolveVariantTierPrice(v, activePricingRuleId, restaurant?.multiPricing?.rules);
@@ -5473,11 +5473,11 @@ const CheckoutView = ({
             {cart.length > 0 && notesAllowed(customerAppSettings) && (
               <div style={{ backgroundColor: 'white', borderRadius: '16px', padding: '16px 20px', marginBottom: '16px' }}>
                 <label htmlFor="qr-order-note" style={{ fontSize: '14px', fontWeight: 600, color: '#1f2937', display: 'block', marginBottom: '8px' }}>
-                  Instructions for the kitchen <span style={{ fontWeight: 400, color: '#9ca3af' }}>(optional)</span>
+                  Notes for the chef <span style={{ fontWeight: 400, color: '#9ca3af' }}>(optional)</span>
                 </label>
                 <textarea id="qr-order-note" data-testid="order-note" value={orderNote} maxLength={ORDER_NOTE_MAX} rows={2}
                   onChange={(e) => setOrderNote(e.target.value.slice(0, ORDER_NOTE_MAX))}
-                  placeholder="e.g. serve starters first, less oil in everything"
+                  placeholder="Less salt, less sugar, less oil… and any allergies (nuts, gluten, dairy)"
                   style={{ width: '100%', padding: '10px 12px', fontSize: '14px', border: '1px solid #e5e7eb', borderRadius: '10px', outline: 'none', resize: 'vertical', fontFamily: 'inherit', color: '#1f2937', background: '#fff', boxSizing: 'border-box' }} />
               </div>
             )}

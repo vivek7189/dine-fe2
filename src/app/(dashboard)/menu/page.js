@@ -2677,6 +2677,7 @@ const MenuManagement = () => {
     featured: false,
     badge: '',
     hideOnQr: false, // not on the QR / online menu (POS only)
+    choiceTitle: '', // heading of the size picker ("How would you like your eggs?"); '' = "Choose a size"
     complimentary: false, // free dish (₹0) — FREE on the QR page, counted in the Comp report
   });
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
@@ -3426,6 +3427,11 @@ const MenuManagement = () => {
         // Sent only when on, or when switching a free dish back to paid — other dishes' saves stay as before.
         complimentary: formData.complimentary === true ? true : (editingItem?.complimentary === true ? false : undefined),
         restaurantId: currentRestaurant.id,
+        // Size picker heading: sent only when set, or to clear one — other dishes' saves stay as before.
+        choiceTitle: (() => {
+          const t = cleanedVariants.length ? String(formData.choiceTitle || '').trim() : '';
+          return t || (editingItem?.choiceTitle ? '' : undefined);
+        })(),
         variants: cleanedVariants,
         customizations: cleanedCustomizations,
         modifierGroups: cleanedModifierGroups,
@@ -3462,6 +3468,7 @@ const MenuManagement = () => {
             featured: itemData.featured || false,
             badge: itemData.badge || '',
             hideOnQr: itemData.hideOnQr === true,
+            ...(itemData.choiceTitle !== undefined ? { choiceTitle: itemData.choiceTitle } : {}),
             ...(itemData.complimentary !== undefined ? { complimentary: itemData.complimentary } : {}),
           };
           await queueOfflineOrder({
@@ -3778,6 +3785,7 @@ const MenuManagement = () => {
       featured: item.featured || false,
       badge: item.badge || '',
       hideOnQr: item.hideOnQr === true,
+      choiceTitle: item.choiceTitle || '',
       complimentary: item.complimentary === true,
       // Pre-populate channel prices from pricing rules
       dineInPrice: (() => {
@@ -7096,6 +7104,20 @@ const MenuManagement = () => {
                     )}
                   </div>
                 </div>
+                {formData.variants && formData.variants.length > 0 && (
+                  <div style={{ marginBottom: '10px' }}>
+                    <input
+                      type="text"
+                      data-testid="choice-title"
+                      value={formData.choiceTitle || ''}
+                      maxLength={60}
+                      onChange={(e) => setFormData({ ...formData, choiceTitle: e.target.value })}
+                      placeholder={'Question guests see (optional) — e.g. "How would you like your eggs?"'}
+                      style={{ width: '100%', padding: '8px 10px', fontSize: '13px', border: '1px solid #e5e7eb', borderRadius: '8px', outline: 'none', boxSizing: 'border-box' }}
+                    />
+                    <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '4px' }}>Shown above these options on the POS, QR menu and kiosk. Empty = &ldquo;Choose a size&rdquo;.</div>
+                  </div>
+                )}
                 {formData.variants && formData.variants.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {formData.variants.map((variant, index) => (

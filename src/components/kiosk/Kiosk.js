@@ -707,7 +707,7 @@ function SizeSheet({ ui, item, sizes, onClose, onPick }) {
   return (
     <Sheet onClose={onClose}>
       <h2 className="k-sheet-title">{item.name}</h2>
-      <p className="k-sheet-text">Choose a size</p>
+      <p className="k-sheet-text">{item.choiceTitle || 'Choose a size'}</p>
       <div className="k-sizes">
         {sizes.map((s) => (
           <button key={s.name} type="button" className="k-size" onClick={() => onPick(s)}>
